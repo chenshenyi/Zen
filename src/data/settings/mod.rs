@@ -131,6 +131,8 @@ pub struct Settings {
     pub filter: Filter,
     /// 螢幕方向：0 直式，1～3 順時針轉 90 度的倍數
     pub rotation: u8,
+    /// 多久沒操作自動休眠（分鐘，0 不自動休眠）
+    pub sleep_after: u32,
 }
 
 impl Default for Settings {
@@ -145,11 +147,17 @@ impl Default for Settings {
             sort: Sort::default(),
             filter: Filter::default(),
             rotation: 0,
+            sleep_after: 10,
         }
     }
 }
 
 pub const FONT_SIZES: [f32; 7] = [32.0, 36.0, 40.0, 44.0, 50.0, 56.0, 64.0];
+/// 顯示調整可選的行高與留白
+pub const LINE_HEIGHTS: [f32; 6] = [1.2, 1.4, 1.6, 1.8, 2.0, 2.4];
+pub const MARGINS: [i32; 6] = [40, 60, 80, 100, 130, 160];
+/// 翻幾頁全畫面重刷（0 不做）
+pub const REFRESH_EVERY: [u32; 5] = [0, 4, 8, 12, 20];
 pub const PEN_WIDTHS: [f32; 5] = [2.0, 3.0, 4.0, 6.0, 9.0];
 
 impl Settings {

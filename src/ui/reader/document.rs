@@ -47,6 +47,8 @@ pub trait Document: fmt::Debug {
     fn go_to(&mut self, position: Position, frame: Rect, context: &Context);
     /// 讀到全書的比例（0～1）
     fn fraction(&self) -> f32;
+    /// 跳到全書的這個比例（進度條）
+    fn go_to_fraction(&mut self, fraction: f32, frame: Rect, context: &Context);
     /// 是不是最後一頁
     fn at_end(&self) -> bool;
     /// 頁尾的位置說明（例如「3／12」）

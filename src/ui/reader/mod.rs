@@ -1,10 +1,13 @@
-//! 閱讀畫面：點左三分之一往前翻、右三分之一往後翻、中間叫出上方列（返回、目錄、書籤、字級）。
+//! 閱讀畫面：點左三分之一往前翻、右三分之一往後翻、中間叫出上方列（返回、書籤、手寫）與下方的
+//! 進度條（點一下跳過去）和分頁列（目錄、顯示調整、燈光調整、旋轉）。
 //! 翻頁用灰階局部更新，每翻幾頁（設定）全畫面閃一次清殘影；每次翻頁都存進度。
 
 pub mod contents;
 pub mod document;
 pub mod epub;
 pub mod pdf;
+#[cfg(test)]
+mod tests;
 
 use contents::Contents;
 use document::{Document, Inked, Pen};
@@ -12,22 +15,23 @@ use epub::EpubDocument;
 use pdf::PdfDocument;
 
 use crate::app::{Action, Command, Context, Refresh, Screen};
-use crate::base::geometry::Rect;
+use crate::base::geometry::{Point, Rect};
 use crate::base::log::warn;
 use crate::base::numeric::{quotient, round};
 use crate::data::library::{Book, Kind, Progress};
-use crate::data::settings::FONT_SIZES;
 use crate::document::epub::Epub;
 use crate::document::pdf::PdfFile;
 use crate::input::Button;
 use crate::input::gesture::{Direction, Gesture};
 use crate::render::graphics::Canvas;
 use crate::render::icons::Icon;
-use crate::ui::overlays::menu::{Menu, MenuItem};
+use crate::ui::overlays::display::DisplayDialog;
+use crate::ui::overlays::light::LightDialog;
 use crate::ui::overlays::notice::Notice;
 use crate::ui::theme::{BAR_HEIGHT, BLACK, GRAY, SMALL_SIZE};
 use crate::ui::widgets::bar::top_bar;
 use crate::ui::widgets::hits::Hits;
+use crate::ui::widgets::tabs::{fraction_at, progress_bar, tab_bar};
 use crate::ui::widgets::text::{Align, label};
 
 /// 頁尾（位置與進度）的高度
@@ -40,10 +44,13 @@ const HANDWRITING_HINT: &str = "手寫模式：觸控關閉，按翻頁鍵結束
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Target {
     Back,
-    Contents,
     Bookmark,
-    FontSize,
     Handwriting,
+    Progress,
+    Contents,
+    Display,
+    Light,
+    Rotate,
 }
 
 #[derive(Debug)]
@@ -59,6 +66,8 @@ pub struct Reader {
     /// 上次全畫面更新後翻了幾頁
     turns: u32,
     screen: Rect,
+    /// 進度條的軌道（點的位置換成比例）
+    track: Rect,
     hits: Hits<Target>,
 }
 
@@ -83,6 +92,7 @@ pub fn open(id: &str, context: &Context) -> Result<Reader, String> {
         erasing: false,
         turns: 0,
         screen: Rect::default(),
+        track: Rect::default(),
         hits: Hits::default(),
     };
     if let Some(position) = reader.progress.position {
@@ -139,7 +149,7 @@ impl Reader {
         self.progress.bookmarks.iter().position(|mark| self.document.shows(*mark, frame, context))
     }
 
-    fn tap(&mut self, target: Target, rect: Rect, context: &mut Context) -> Vec<Command> {
+    fn tap(&mut self, target: Target, point: Point, context: &mut Context) -> Vec<Command> {
         match target {
             Target::Back => {
                 self.save(context);
@@ -162,17 +172,21 @@ impl Reader {
                 self.chrome = false;
                 vec![Command::Act(Action::Handwriting)]
             }
-            Target::FontSize => {
-                let items = FONT_SIZES
-                    .iter()
-                    .map(|size| {
-                        let pixels = u16::try_from(round(*size)).unwrap_or(0);
-                        MenuItem::new(&format!("字級 {pixels}"), None, Action::FontSize(pixels))
-                            .checked((size - context.settings.font_size).abs() < 0.5)
-                    })
-                    .collect();
-                vec![Command::Push(Box::new(Menu::new(items, rect)))]
+            Target::Progress => {
+                let frame = self.frame(context);
+                self.document.go_to_fraction(fraction_at(self.track, point.x), frame, context);
+                self.save(context);
+                vec![Command::Redraw(Refresh::Partial)]
             }
+            Target::Display => {
+                self.chrome = false;
+                vec![Command::Act(Action::ShowDisplay)]
+            }
+            Target::Light => {
+                self.chrome = false;
+                vec![Command::Act(Action::ShowLight)]
+            }
+            Target::Rotate => vec![Command::Act(Action::Rotate)],
         }
     }
 
@@ -213,23 +227,38 @@ impl Screen for Reader {
         self.draw_footer(canvas, context);
         if self.chrome {
             let bookmark = if self.bookmarked(context).is_some() { Icon::BookmarkFilled } else { Icon::Bookmark };
-            let mut buttons = vec![(Icon::Contents, Target::Contents), (bookmark, Target::Bookmark)];
-            buttons.push(if self.document.inks() {
-                (Icon::Pen, Target::Handwriting)
-            } else {
-                (Icon::TextSize, Target::FontSize)
-            });
+            let mut buttons = vec![(bookmark, Target::Bookmark)];
+            if self.document.inks() {
+                buttons.push((Icon::Pen, Target::Handwriting));
+            }
             let bar = self.screen.split_top(BAR_HEIGHT).0;
             top_bar(canvas, context, bar, (Some(Target::Back), &self.title), &buttons, &mut self.hits);
+            let (rest, tabs) = self.screen.split_bottom(BAR_HEIGHT);
+            let progress = rest.split_bottom(BAR_HEIGHT).1;
+            let fraction = self.document.fraction();
+            let percent = format!("{}%", round((fraction * 100.0).clamp(0.0, 100.0).floor()));
+            let shown = (fraction, percent.as_str());
+            self.track = progress_bar(canvas, context, progress, shown, Target::Progress, &mut self.hits);
+            let tabs_list = [
+                (Icon::Contents, "目錄", Target::Contents),
+                (Icon::TextSize, "顯示調整", Target::Display),
+                (Icon::Light, "燈光調整", Target::Light),
+                (Icon::Rotate, "旋轉", Target::Rotate),
+            ];
+            tab_bar(canvas, context, tabs, &tabs_list, &mut self.hits);
         }
+    }
+
+    fn inks(&self) -> bool {
+        self.document.inks()
     }
 
     fn handle(&mut self, gesture: Gesture, context: &mut Context, canvas: &mut Canvas) -> Vec<Command> {
         match gesture {
             Gesture::Tap(point) => {
                 if self.chrome {
-                    if let Some((rect, target)) = self.hits.find(point) {
-                        return self.tap(target, rect, context);
+                    if let Some((_, target)) = self.hits.find(point) {
+                        return self.tap(target, point, context);
                     }
                     self.chrome = false;
                     return vec![Command::Redraw(Refresh::Partial)];
@@ -281,18 +310,13 @@ impl Screen for Reader {
                 self.save(context);
                 vec![Command::Redraw(Refresh::Full)]
             }
-            Action::FontSize(pixels) => {
-                context.settings.font_size = f32::from(pixels);
-                context.save_settings();
-                self.chrome = false;
-                vec![Command::Redraw(Refresh::Full)]
-            }
+            Action::ShowLight => vec![Command::Push(Box::new(LightDialog::default()))],
+            Action::ShowDisplay => vec![Command::Push(Box::new(DisplayDialog::new(!self.document.full_bleed())))],
             Action::Sort(_)
             | Action::ShowFilter
             | Action::PickFilterField(_)
             | Action::Filter(_)
             | Action::Rotate
-            | Action::ShowLight
             | Action::Light(_)
             | Action::SaveSettings
             | Action::RescanLibrary
@@ -300,7 +324,6 @@ impl Screen for Reader {
             | Action::Exit
             | Action::Reboot
             | Action::ShareUsb
-            | Action::ShowFontSizes
             | Action::Handwriting => Vec::new(),
         }
     }

@@ -4,6 +4,8 @@
 pub mod context;
 pub mod platform;
 pub mod screen;
+#[cfg(test)]
+mod tests;
 
 use std::collections::VecDeque;
 
@@ -13,7 +15,7 @@ pub use screen::{Action, Command, Refresh, Screen};
 
 use crate::base::geometry::Rect;
 use crate::input::gesture::{Gesture, Recognizer};
-use crate::input::{Button, Input, Seconds};
+use crate::input::{Button, Input, Phase, Seconds};
 use crate::render::graphics::Canvas;
 
 /// App 結束的方式
@@ -67,6 +69,8 @@ pub struct App<P: Platform> {
     palm_until: Seconds,
     /// 接上電腦時問要不要連線；沒有就不問
     usb_prompt: Option<Prompt>,
+    /// 上一次有輸入的時間（自動休眠從這裡算）
+    last_input: Seconds,
 }
 
 /// 要限制間隔的手勢：點擊、長按、滑動、翻頁鍵放開（畫面在放開時翻頁；手寫筆、橡皮擦不限）
@@ -99,7 +103,9 @@ impl<P: Platform> App<P> {
             deferred: None,
             palm_until: Seconds::NEG_INFINITY,
             usb_prompt: None,
+            last_input: Seconds::NEG_INFINITY,
         };
+        app.last_input = app.platform.now();
         app.redraw(Refresh::Full);
         app
     }
@@ -155,12 +161,19 @@ impl<P: Platform> App<P> {
 
     /// 送進一個原始輸入事件
     pub fn input(&mut self, input: Input) {
+        self.last_input = self.platform.now();
         match input {
             Input::Button { button: Button::Power, pressed, time } => {
                 self.power(pressed, time);
                 return;
             }
-            Input::Pen { time, .. } => self.palm_until = time + PALM_GUARD,
+            Input::Pen { time, phase, .. } => {
+                self.palm_until = time + PALM_GUARD;
+                // 筆碰到能寫的頁面：自動進入手寫模式（按翻頁鍵結束）
+                if phase == Phase::Down && self.stack.last().is_some_and(|screen| screen.inks()) {
+                    self.set_handwriting(true);
+                }
+            }
             // 手寫模式完全不理觸控；平常筆剛用過時也不理（手掌）
             Input::Touch { time, .. } if self.context.handwriting || time < self.palm_until => return,
             // 手寫模式中按翻頁鍵：結束手寫模式，不翻頁（電源鍵、皮套照常休眠，休眠也會結束手寫模式）
@@ -249,8 +262,14 @@ impl<P: Platform> App<P> {
         self.redraw(Refresh::Partial);
     }
 
-    /// 定時呼叫：時鐘或電量變了就重畫狀態列
+    /// 定時呼叫：沒操作超過設定的時間就休眠（問要不要連線到電腦時不睡）；時鐘或電量變了就重畫狀態列
     pub fn tick(&mut self) {
+        let minutes = self.context.settings.sleep_after;
+        let asking = self.stack.last().is_some_and(|screen| screen.closes_on_unplug());
+        if minutes > 0 && !asking && self.platform.now() - self.last_input >= f64::from(minutes) * 60.0 {
+            self.suspend();
+            return;
+        }
         if self.platform.status() != self.context.status {
             self.redraw(Refresh::Partial);
         }
@@ -348,8 +367,7 @@ impl<P: Platform> App<P> {
             | Action::Open(_)
             | Action::ShowContents
             | Action::GoToEntry(_)
-            | Action::FontSize(_)
-            | Action::ShowFontSizes => None,
+            | Action::ShowDisplay => None,
         }
     }
 
@@ -363,6 +381,7 @@ impl<P: Platform> App<P> {
             self.paint(painter);
         }
         self.platform.suspend();
+        self.last_input = self.platform.now();
         self.redraw(Refresh::Full);
     }
 

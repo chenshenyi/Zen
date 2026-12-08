@@ -12,7 +12,7 @@ use super::document::{Document, Entry, Inked, Pen};
 use crate::app::Context;
 use crate::base::geometry::{Point, Rect};
 use crate::base::log::warn;
-use crate::base::numeric::{f32_from_i32, f32_from_usize, multiply_add, quotient, signed};
+use crate::base::numeric::{ceil, f32_from_i32, f32_from_usize, index, multiply_add, quotient, signed};
 use crate::data::ink::{Ink, Stroke};
 use crate::data::library::Position;
 use crate::document::pdf::PdfFile;
@@ -212,6 +212,12 @@ impl Document for PdfDocument {
 
     fn fraction(&self) -> f32 {
         f32_from_usize(self.page + 1) / f32_from_usize(self.count)
+    }
+
+    /// `fraction` 的反向：第 n 頁顯示 n／頁數，所以 50% 是一半的那頁
+    fn go_to_fraction(&mut self, fraction: f32, _frame: Rect, _context: &Context) {
+        let page = index(ceil(fraction.clamp(0.0, 1.0) * f32_from_usize(self.count)));
+        self.page = page.saturating_sub(1).min(self.count - 1);
     }
 
     fn at_end(&self) -> bool {

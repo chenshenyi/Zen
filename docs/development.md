@@ -54,7 +54,7 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 - `zen.sh`（`packaging/kobo/`）先把自己複製到 `/tmp` 再執行，停掉 Nickel 與 Wi-Fi、執行 Zen；Zen 要連線到電腦時分享儲存空間、結束後再開 Zen，其他時候重新開機或把 Nickel 開回來；輸出在 `.local/state/zen/zen.log`（上一次的改名成 `zen.log.old`），含選到的輸入裝置、觸控面板範圍、開頭 20 筆觸控事件、第一次出現筆之後的 80 筆原始事件、手寫模式的開關與在線上的核心、USB 線的接上與拔掉（各電源的 `online`）與連線到電腦的每一步、
   所有電源裝置與選到的電池、每次休眠與醒來的 `wakeup_count`／`pm_wakeup_irq` 與醒來後收到的輸入（實機除錯用）。
   每寫一行就 `fsync`：強制關機時沒寫回的檔案在 FAT 上會變成別的檔案的舊資料。
-- 硬體介面（螢幕的 ioctl、觸控與按鍵、前光、電池、休眠）記在 `hardware.md`。還沒在實機確認的：時鐘的時區、橫式時翻頁鍵要不要對調、連線到電腦。
+- 硬體介面（螢幕的 ioctl、觸控與按鍵、前光、電池、休眠）記在 `hardware.md`。還沒在實機確認的：時鐘的時區、轉向後翻頁鍵的方向、連線到電腦。
 
 ## 程式結構
 
@@ -80,7 +80,10 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 （處理中進來排隊的）直接丟掉，點太快不會累積成一串延遲。比較用的時間是事件本身的時間與 `Platform::now`（Kobo 上都是
 `CLOCK_REALTIME`）。手寫筆、橡皮擦、電源鍵不受限制。
 
-手寫筆：筆最後一次碰到螢幕後 `PALM_GUARD`（0.6 秒）內的觸控丟掉（手掌）。PDF 的上方列有筆的按鈕，按下進入手寫模式
+手寫筆：筆最後一次碰到螢幕後 `PALM_GUARD`（0.6 秒）內的觸控丟掉（手掌）。筆碰到能寫的頁面（`Screen::inks`，目前是 PDF）就自動進入手寫模式，PDF 上方列的筆也可以
 （`Context::handwriting`）：觸控完全不理，按翻頁鍵結束（那一下不翻頁），休眠也會結束；螢幕驅動同時切到手寫模式
 （`Platform::set_handwriting`，見 `hardware.md`「手寫模式」）。抬筆時那一筆的範圍用灰階重畫一次（`Inked::Finished`），
 補回快速模式畫不出的灰階；寫到一半整頁重畫時也畫出正在寫的那一筆。
+
+自動休眠：每次輸入記下時間（`App::last_input`），主迴圈沒輸入時每 20 秒呼叫 `App::tick`，超過 `sleep-after` 分鐘就休眠；
+問要不要連線到電腦時不睡，醒來後重新算。

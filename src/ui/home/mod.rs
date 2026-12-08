@@ -205,8 +205,7 @@ impl Screen for Home {
             | Action::ShareUsb
             | Action::ShowContents
             | Action::GoToEntry(_)
-            | Action::FontSize(_)
-            | Action::ShowFontSizes
+            | Action::ShowDisplay
             | Action::Handwriting => Vec::new(),
         }
     }

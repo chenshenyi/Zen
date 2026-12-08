@@ -35,11 +35,10 @@ pub enum Action {
     RescanLibrary,
     /// 打開書（識別碼）
     Open(String),
-    /// 閱讀中：打開目錄、跳到目錄第幾項、改字級（像素）
+    /// 閱讀中：打開目錄、跳到目錄第幾項、打開顯示調整
     ShowContents,
     GoToEntry(usize),
-    FontSize(u16),
-    ShowFontSizes,
+    ShowDisplay,
     /// 進入手寫模式（結束靠實體按鍵，見 `App::input`）
     Handwriting,
     Exit,
@@ -89,6 +88,11 @@ pub trait Screen: fmt::Debug {
 
     /// 疊在前一個畫面上（選單、對話框）：前一個畫面照畫
     fn is_overlay(&self) -> bool {
+        false
+    }
+
+    /// 能用手寫筆寫：筆一碰到螢幕就進入手寫模式（`App::input`）
+    fn inks(&self) -> bool {
         false
     }
 

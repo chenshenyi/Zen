@@ -273,7 +273,9 @@ mod tests {
         fs::create_dir_all(&library).unwrap();
         fs::write(library.join("講義.pdf"), pdf::sample(2)).unwrap();
         let mut app = app(temporary.path());
-        run(&mut app, "tap 700 200\n", temporary.path()).unwrap();
+        // 先寫一筆：筆碰到 PDF 就進入手寫模式（切換時重畫頁尾的提示）
+        run(&mut app, "tap 700 200\ndraw 100 1500 200 1500\n", temporary.path()).unwrap();
+        assert!(app.context().handwriting && app.platform().handwriting, "筆一碰到就進入手寫模式");
         let before = app.platform().presents.len();
         let pen = |phase, x, time| Input::Pen { phase, point: Point::new(x, 700), pressure: 0.5, time };
         let mut batch = vec![pen(Phase::Down, 400, 20.0)];
@@ -333,11 +335,24 @@ mod tests {
         fs::create_dir_all(&library).unwrap();
         fs::write(library.join("講義.pdf"), pdf::sample(3)).unwrap();
         let mut app = app(temporary.path());
-        run(&mut app, "tap 700 200\ndraw 400 600 900 700\n", temporary.path()).unwrap();
+        run(&mut app, "tap 700 200\n", temporary.path()).unwrap();
+        // 寫完馬上按翻頁鍵結束手寫模式，再馬上點右邊
+        let start = app.platform().elapsed;
+        let at = |offset: f64| start + offset;
+        let pen = |phase, time| Input::Pen { phase, point: Point::new(400, 600), pressure: 0.5, time };
+        app.inputs([pen(Phase::Down, at(0.0)), pen(Phase::Up, at(0.1))]);
+        let key = |pressed, time| Input::Button { button: Button::Forward, pressed, time };
+        app.inputs([key(true, at(0.15)), key(false, at(0.2))]);
+        assert!(!app.context().handwriting);
+        let tap = |target: &mut App<Simulator>, time: f64| {
+            target.platform_mut().elapsed = time;
+            target.input(Input::Touch { id: 0, phase: Phase::Down, point: Point::new(1300, 900), time });
+            target.input(Input::Touch { id: 0, phase: Phase::Up, point: Point::new(1300, 900), time: time + 0.05 });
+        };
         let before = app.platform().presents.len();
-        run(&mut app, "tap 1300 900\n", temporary.path()).unwrap();
+        tap(&mut app, at(0.3));
         assert_eq!(app.platform().presents.len(), before, "筆剛離開時的點擊當成手掌");
-        run(&mut app, "wait 1\ntap 1300 900\n", temporary.path()).unwrap();
+        tap(&mut app, at(1.5));
         assert!(app.platform().presents.len() > before, "過一會兒就照常翻頁");
     }
 

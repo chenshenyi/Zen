@@ -7,7 +7,7 @@ use std::ops::Range;
 use super::document::{Document, Entry};
 use crate::app::Context;
 use crate::base::geometry::Rect;
-use crate::base::numeric::{f32_from_u64, f32_from_usize, multiply_add};
+use crate::base::numeric::{f32_from_u64, f32_from_usize, floor, index, multiply_add};
 use crate::data::library::Position;
 use crate::document::epub::Epub;
 use crate::document::epub::content::{Block, Content, parse};
@@ -289,6 +289,25 @@ impl Document for EpubDocument {
             f32_from_usize(self.page + 1) / f32_from_usize(self.page_count.max(1))
         };
         multiply_add(f32_from_u64(weight), within.min(1.0), f32_from_u64(before)) / f32_from_u64(self.total.max(1))
+    }
+
+    /// `fraction` 的反向：先找段，再依段內的字數（文字 EPUB）或頁數換成頁，從那頁的開頭顯示
+    fn go_to_fraction(&mut self, fraction: f32, frame: Rect, context: &Context) {
+        let target = u64::try_from(floor(fraction.clamp(0.0, 1.0) * f32_from_u64(self.total))).unwrap_or(0);
+        let section = self.before.partition_point(|before| *before <= target).saturating_sub(1);
+        let section = section.min(self.sections.len().saturating_sub(1));
+        let before = self.before.get(section).copied().unwrap_or(0);
+        let weight = self.before.get(section + 1).copied().unwrap_or(self.total).saturating_sub(before).max(1);
+        let within = (f32_from_u64(target.saturating_sub(before)) / f32_from_u64(weight)).clamp(0.0, 1.0);
+        let page = if self.epub.text {
+            let length = self.joined(section).content.length;
+            let offset = u32::try_from(floor(within * f32_from_u64(u64::from(length)))).unwrap_or(0);
+            page_of(self.pages(section, frame, context), offset)
+        } else {
+            let count = self.pages(section, frame, context).len().max(1);
+            index(floor(within * f32_from_usize(count))).min(count - 1)
+        };
+        self.set_page(section, page, frame, context);
     }
 
     fn at_end(&self) -> bool {
