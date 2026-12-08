@@ -113,3 +113,22 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
   叫醒用的電源鍵還按著時等它放開（最多 5 秒），放開不會又讓它睡回去。每次醒來睡了幾秒、為什麼醒都寫進記錄檔。
 - 離開：電源鍵按住 3 秒以上再放開（不靠觸控）。整台沒反應時按住電源鍵約 20 秒會強制關機，開機後回到 Nickel。
 - 時區：時鐘用 `/etc/localtime`（尚未在實機確認是否等於 Nickel 裡設定的時區）。
+
+## 連線到電腦
+
+Zen 執行時 Nickel 已經停掉，沒有人把儲存空間交給電腦，Zen 自己做。以下的模組、參數與 ID 來自公開的資料（KOReader 的 KoboUSBMS 說明），
+**還沒在實機確認**；每一步都寫進記錄檔。
+
+- 偵測：`/sys/class/power_supply/` 底下 `type` 是 `USB` 的資料夾（Sage 上有 `ac`、`battery`、`usb` 三個），`online` 是 `1` 時接著電腦。
+  Zen 每秒讀一次，變了才問；一開始的狀態不算（電腦退出、Zen 重新開起來時線還接著）。接上電腦也會叫醒休眠中的 Zen。
+- 使用者按「連線」後 Zen 把螢幕換成「已連線到電腦」（電子紙停在這一頁）、留下 `~/.local/state/zen/.usb`、結束，其餘由 `zen.sh` 做：
+  1. 腳本在一開始就把自己複製到 `/tmp` 從那裡執行、工作目錄是 `/`，連線時輸出先寫到 `/tmp/zen-usb.log`：
+     開著 `/mnt/onboard` 上任何檔案都卸載不了。
+  2. 從 `/proc/mounts` 讀 `/mnt/onboard` 的裝置、檔案系統與掛載選項（不寫死分割區）；從 `.kobo/version` 讀序號（第 1 欄）與韌體版本（第 3 欄）。
+  3. `sync`、寫 `3` 到 `/proc/sys/vm/drop_caches`、`umount /mnt/onboard`。失敗時列出開著上面檔案的行程，不連線，重新開 Zen 顯示原因。
+  4. 核心模組在 `/drivers/<平台>/`（平台是 Nickel 的 `PLATFORM` 環境變數；沒有時找 `/drivers/*`）：
+     有 `g_mass_storage.ko` 就用它，參數 `file=<裝置> stall=0 removable=1 idVendor=0x2237 idProduct=0x4231 iManufacturer=Kobo iProduct=eReader-<韌體版本> iSerialNumber=<序號>`；
+     否則用 `usb/gadget/g_file_storage.ko`（同一層有 `arcotg_udc.ko` 時先載入、等 2 秒），參數名稱是 `vendor`、`product`、`vendor_id`、`product_id`、`SN`。
+     0x2237 是 Kobo 的 USB 廠商 ID，0x4231 是 Sage 的產品 ID。
+  5. 等到拔線（`online` 變 `0`）或電腦退出（gadget 的 `lun*/file` 變成空的）；`rmmod` 模組。
+  6. `dosfsck -a -w <裝置>`（失敗再跑一次），用原本的選項掛回 `/mnt/onboard`；掛不回來就重新開機。輸出接回記錄檔，再開 Zen。

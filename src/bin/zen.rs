@@ -1,6 +1,8 @@
 //! 裝置上的執行檔：由 `zen.sh` 在停掉 Kobo 原本的系統後啟動。字型在執行檔旁邊（`/mnt/onboard/.adds/zen/`），
 //! 設定與書庫照 XDG 放在 `/mnt/onboard/.config/zen/` 等處（`data::paths`）；舊版放在執行檔旁邊的資料第一次啟動時搬過去。
-//! 結束時若要重新開機，在記錄檔的資料夾留下 `.reboot` 給啟動腳本。
+//! 結束時若要重新開機，在記錄檔的資料夾留下 `.reboot` 給啟動腳本；要連線到電腦時留下 `.usb`，
+//! 並把螢幕換成「已連線到電腦」（啟動腳本分享完儲存空間再開 Zen）。啟動腳本有話要說時（例如連線失敗）
+//! 放在環境變數 `ZEN_NOTICE`（標題與說明以換行分開），一開始就顯示。
 
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -16,6 +18,8 @@ fn run() -> Result<(), String> {
     use zen::device::kobo::Kobo;
     use zen::render::text::Font;
     use zen::ui::home::Home;
+    use zen::ui::overlays::notice::Notice;
+    use zen::ui::overlays::usb::{self, UsbPrompt};
     use zen::ui::sleep;
 
     /// 沒有輸入時多久醒來一次（更新時鐘與電量）
@@ -30,7 +34,13 @@ fn run() -> Result<(), String> {
     let state = paths.state.clone();
     let platform = Kobo::open()?;
     let context = Context::load(paths, font, platform.unix_time());
-    let mut app = App::new(platform, context, Box::new(Home::default())).with_sleep_screen(sleep::draw);
+    let mut app = App::new(platform, context, Box::new(Home::default()))
+        .with_sleep_screen(sleep::draw)
+        .with_usb_prompt(UsbPrompt::boxed);
+    if let Some(notice) = env::var("ZEN_NOTICE").ok().filter(|notice| !notice.trim().is_empty()) {
+        let (title, detail) = notice.split_once('\n').unwrap_or((&notice, ""));
+        app.show(Box::new(Notice::new(title, detail)));
+    }
     let outcome = loop {
         if let Some(outcome) = app.outcome() {
             break outcome;
@@ -42,8 +52,15 @@ fn run() -> Result<(), String> {
             app.inputs(batch);
         }
     };
-    if outcome == Outcome::Reboot {
-        fs::write(state.join(".reboot"), b"").map_err(|error| format!("寫不了重新開機的標記：{error}"))?;
+    match outcome {
+        Outcome::Reboot => {
+            fs::write(state.join(".reboot"), b"").map_err(|error| format!("寫不了重新開機的標記：{error}"))?;
+        }
+        Outcome::ShareUsb => {
+            fs::write(state.join(".usb"), b"").map_err(|error| format!("寫不了連線到電腦的標記：{error}"))?;
+            app.paint(usb::connected);
+        }
+        Outcome::Exit => {}
     }
     Ok(())
 }

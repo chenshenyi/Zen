@@ -22,6 +22,8 @@ pub enum Outcome {
     /// 回到 Kobo 原本的系統
     Exit,
     Reboot,
+    /// 把儲存空間分享給電腦（啟動腳本做，拔線或電腦退出後再開 Zen）
+    ShareUsb,
 }
 
 /// 電源鍵按住超過這麼久（秒）才放開：離開 Zen、回到 Kobo 原本的系統（不靠觸控也能離開）
@@ -35,6 +37,9 @@ pub const PALM_GUARD: Seconds = 0.6;
 
 /// 直接畫在畫布上的整頁（休眠畫面）
 pub type Painter = fn(&mut Canvas, &Context);
+
+/// 接上電腦時疊上的詢問（`Screen::closes_on_unplug` 是 true）
+pub type Prompt = fn() -> Box<dyn Screen>;
 
 #[derive(Debug)]
 pub struct App<P: Platform> {
@@ -60,6 +65,8 @@ pub struct App<P: Platform> {
     deferred: Option<(Rect, Refresh)>,
     /// 這個時間以前的觸控丟掉（手寫筆剛用過）
     palm_until: Seconds,
+    /// 接上電腦時問要不要連線；沒有就不問
+    usb_prompt: Option<Prompt>,
 }
 
 /// 要限制間隔的手勢：點擊、長按、滑動、翻頁鍵放開（畫面在放開時翻頁；手寫筆、橡皮擦不限）
@@ -91,6 +98,7 @@ impl<P: Platform> App<P> {
             batching: false,
             deferred: None,
             palm_until: Seconds::NEG_INFINITY,
+            usb_prompt: None,
         };
         app.redraw(Refresh::Full);
         app
@@ -100,6 +108,13 @@ impl<P: Platform> App<P> {
     #[must_use]
     pub const fn with_sleep_screen(mut self, painter: Painter) -> Self {
         self.sleep_screen = Some(painter);
+        self
+    }
+
+    /// 接上電腦時疊上 `prompt` 問要不要連線
+    #[must_use]
+    pub const fn with_usb_prompt(mut self, prompt: Prompt) -> Self {
+        self.usb_prompt = Some(prompt);
         self
     }
 
@@ -155,6 +170,10 @@ impl<P: Platform> App<P> {
                 }
                 return;
             }
+            Input::Usb(connected) => {
+                self.usb(connected);
+                return;
+            }
             Input::Touch { .. } | Input::Button { .. } | Input::Orientation(_) => {}
         }
         let time = input.time();
@@ -191,6 +210,32 @@ impl<P: Platform> App<P> {
         } else {
             self.suspend();
         }
+    }
+
+    /// 接上電腦：結束手寫模式，問要不要連線（`usb_prompt`）；拔掉：關掉還開著的詢問
+    fn usb(&mut self, connected: bool) {
+        let asking = self.stack.last().is_some_and(|screen| screen.closes_on_unplug());
+        if connected && !asking {
+            if let Some(prompt) = self.usb_prompt {
+                self.set_handwriting(false);
+                self.run(vec![Command::Push(prompt())]);
+            }
+        } else if !connected && asking {
+            self.run(vec![Command::Pop]);
+        }
+    }
+
+    /// 打開一個畫面（例如啟動時的訊息框）
+    pub fn show(&mut self, screen: Box<dyn Screen>) {
+        self.run(vec![Command::Push(screen)]);
+    }
+
+    /// 整頁換成 `painter` 畫的內容、整頁重刷（休眠畫面、連線到電腦時的畫面：電子紙會一直停在這一頁）
+    pub fn paint(&mut self, painter: Painter) {
+        self.canvas.fill(u8::MAX);
+        painter(&mut self.canvas, &self.context);
+        self.platform.present(&self.canvas, self.canvas.rect(), Refresh::Full);
+        self.shown = self.canvas.clone();
     }
 
     /// 開關手寫模式：螢幕驅動跟著切換，重畫頁尾的提示
@@ -285,6 +330,10 @@ impl<P: Platform> App<P> {
                 self.outcome = Some(Outcome::Reboot);
                 Some(Refresh::Partial)
             }
+            Action::ShareUsb => {
+                self.outcome = Some(Outcome::ShareUsb);
+                Some(Refresh::Partial)
+            }
             Action::Handwriting => {
                 self.context.handwriting = true;
                 self.platform.set_handwriting(true);
@@ -311,10 +360,7 @@ impl<P: Platform> App<P> {
             self.platform.set_handwriting(false);
         }
         if let Some(painter) = self.sleep_screen {
-            self.canvas.fill(u8::MAX);
-            painter(&mut self.canvas, &self.context);
-            self.platform.present(&self.canvas, self.canvas.rect(), Refresh::Full);
-            self.shown = self.canvas.clone();
+            self.paint(painter);
         }
         self.platform.suspend();
         self.redraw(Refresh::Full);

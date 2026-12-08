@@ -1,9 +1,11 @@
-//! Kobo Sage 的平台：螢幕、輸入、前光、電池、時鐘、休眠。只在 Linux 上編譯。
+//! Kobo Sage 的平台：螢幕、輸入、前光、電池、時鐘、休眠、USB 線。只在 Linux 上編譯。
 
 pub mod display;
 pub mod input;
 pub mod power;
+pub mod usb;
 
+use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -45,6 +47,8 @@ pub struct Kobo {
     inputs: Receiver<Input>,
     /// 驅動的手寫模式開著
     handwriting: bool,
+    /// 醒來時丟掉的輸入裡留下來的接上電腦（醒來後要問要不要連線）
+    kept: Cell<Option<Input>>,
 }
 
 /// 設定的方向（0 直式，順時針）換成驅動的旋轉值
@@ -60,7 +64,8 @@ impl Kobo {
         let rotation = Arc::new(AtomicU8::new(driver_rotation(0)));
         let (sender, inputs) = mpsc::channel();
         input::spawn(&sender, &rotation, (signed(display.width), signed(display.height)));
-        Ok(Self { display, rotation, light: Light::default(), inputs, handwriting: false })
+        usb::spawn(&sender);
+        Ok(Self { display, rotation, light: Light::default(), inputs, handwriting: false, kept: Cell::new(None) })
     }
 
     /// 醒來後一小段時間內的輸入都丟掉，回傳其中有沒有使用者叫醒的動作；叫醒的電源鍵還按著就等它放開
@@ -70,8 +75,12 @@ impl Kobo {
         loop {
             let limit = if holding { WAKE_RELEASE } else { WAKE_QUIET };
             let Some(left) = limit.checked_sub(woke.elapsed()) else { return by_user };
-            let Some(input) = self.next(left) else { return by_user };
+            // 直接讀通道：`next` 會先交出留下來的輸入，在這裡會一直拿到同一個
+            let Some(input) = self.inputs.recv_timeout(left).ok() else { return by_user };
             warn(&format!("醒來後的輸入：{input:?}"));
+            if matches!(input, Input::Usb(_)) {
+                self.kept.set(Some(input));
+            }
             by_user |= wake::by_user(&input);
             holding = wake::holds_power(&input, holding);
         }
@@ -101,7 +110,7 @@ impl Kobo {
     /// 等下一個輸入，最多 `timeout`
     #[must_use]
     pub fn next(&self, timeout: Duration) -> Option<Input> {
-        self.inputs.recv_timeout(timeout).ok()
+        self.kept.take().or_else(|| self.inputs.recv_timeout(timeout).ok())
     }
 }
 

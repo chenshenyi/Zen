@@ -48,6 +48,8 @@ impl Recognizer {
             Input::Pen { phase, point, pressure, time } => Some(Gesture::Pen { phase, point, pressure, time }),
             Input::Button { button, pressed, .. } => Some(Gesture::Button { button, pressed }),
             Input::Orientation(orientation) => Some(Gesture::Orientation(orientation)),
+            // App 自己處理（問要不要連線到電腦），不是手勢
+            Input::Usb(_) => None,
         }
     }
 

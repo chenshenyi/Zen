@@ -44,6 +44,8 @@ pub enum Action {
     Handwriting,
     Exit,
     Reboot,
+    /// 連線到電腦（分享儲存空間）
+    ShareUsb,
 }
 
 pub enum Command {
@@ -87,6 +89,11 @@ pub trait Screen: fmt::Debug {
 
     /// 疊在前一個畫面上（選單、對話框）：前一個畫面照畫
     fn is_overlay(&self) -> bool {
+        false
+    }
+
+    /// 拔掉 USB 線時自動關掉（問要不要連線到電腦的對話框）
+    fn closes_on_unplug(&self) -> bool {
         false
     }
 }

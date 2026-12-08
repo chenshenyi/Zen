@@ -50,15 +50,17 @@ pub enum Input {
     },
     /// 重力感應判斷出的方向（0～3，順時針，0 是直式）
     Orientation(u8),
+    /// 接電腦的 USB 線接上（true）或拔掉
+    Usb(bool),
 }
 
 impl Input {
-    /// 事件發生的時間；方向改變沒有時間
+    /// 事件發生的時間；方向改變、USB 線沒有時間
     #[must_use]
     pub const fn time(&self) -> Option<Seconds> {
         match *self {
             Self::Touch { time, .. } | Self::Pen { time, .. } | Self::Button { time, .. } => Some(time),
-            Self::Orientation(_) => None,
+            Self::Orientation(_) | Self::Usb(_) => None,
         }
     }
 }

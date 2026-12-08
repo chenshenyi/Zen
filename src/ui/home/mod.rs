@@ -79,6 +79,7 @@ impl Home {
                     MenuItem::new("前光", Some(Icon::Light), Action::ShowLight),
                     MenuItem::new("旋轉螢幕", Some(Icon::Rotate), Action::Rotate),
                     MenuItem::new("重新找書", Some(Icon::Book), Action::RescanLibrary),
+                    MenuItem::new("連線到電腦", Some(Icon::Usb), Action::ShareUsb),
                     MenuItem::new("重新開機", Some(Icon::Power), Action::Reboot),
                     MenuItem::new("離開 Zen", Some(Icon::Exit), Action::Exit),
                 ];
@@ -201,6 +202,7 @@ impl Screen for Home {
             | Action::SaveSettings
             | Action::Exit
             | Action::Reboot
+            | Action::ShareUsb
             | Action::ShowContents
             | Action::GoToEntry(_)
             | Action::FontSize(_)

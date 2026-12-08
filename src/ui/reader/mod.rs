@@ -299,6 +299,7 @@ impl Screen for Reader {
             | Action::Open(_)
             | Action::Exit
             | Action::Reboot
+            | Action::ShareUsb
             | Action::ShowFontSizes
             | Action::Handwriting => Vec::new(),
         }
