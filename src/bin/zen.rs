@@ -29,9 +29,11 @@ fn run() -> Result<(), String> {
         if let Some(outcome) = app.outcome() {
             break outcome;
         }
-        match app.platform().next(TICK) {
-            Some(input) => app.input(input),
-            None => app.tick(),
+        let batch = app.platform().next_batch(TICK);
+        if batch.is_empty() {
+            app.tick();
+        } else {
+            app.inputs(batch);
         }
     };
     if outcome == Outcome::Reboot {

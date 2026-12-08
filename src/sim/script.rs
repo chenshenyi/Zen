@@ -265,6 +265,25 @@ mod tests {
     }
 
     #[test]
+    fn a_batch_of_pen_moves_is_sent_to_the_screen_once() {
+        let temporary = tempfile::tempdir().unwrap();
+        let library = temporary.path().join("書庫");
+        fs::create_dir_all(&library).unwrap();
+        fs::write(library.join("講義.pdf"), pdf::sample(2)).unwrap();
+        let mut app = app(library, temporary.path().to_path_buf());
+        run(&mut app, "tap 700 200\n", temporary.path()).unwrap();
+        let before = app.platform().presents.len();
+        let pen = |phase, x, time| Input::Pen { phase, point: Point::new(x, 700), pressure: 0.5, time };
+        let mut batch = vec![pen(Phase::Down, 400, 20.0)];
+        batch.extend((1..30).map(|step| pen(Phase::Move, 400 + step * 10, f64::from(step).mul_add(0.005, 20.0))));
+        app.inputs(batch);
+        let sent = &app.platform().presents[before..];
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert!(sent[0].0.width() >= 290, "整條線一起送：{sent:?}");
+        assert_eq!(sent[0].1, Refresh::Fast);
+    }
+
+    #[test]
     fn script_errors_name_the_line() {
         let temporary = tempfile::tempdir().unwrap();
         let mut app = app(temporary.path().to_path_buf(), temporary.path().to_path_buf());

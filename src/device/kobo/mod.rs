@@ -25,6 +25,10 @@ use crate::render::graphics::Canvas;
 const WAKE_QUIET: Duration = Duration::from_millis(1500);
 /// 叫醒用的電源鍵還按著時，最多再等多久放開
 const WAKE_RELEASE: Duration = Duration::from_secs(5);
+/// 筆在寫時一批最多等多久（一批只送一次螢幕更新）
+const PEN_BATCH: Duration = Duration::from_millis(12);
+/// 一批最多幾個輸入
+const BATCH_LIMIT: usize = 256;
 /// 寫入休眠前先等驅動準備好
 const SETTLE: Duration = Duration::from_secs(2);
 /// 核心拒絕休眠時，隔多久再試
@@ -69,6 +73,27 @@ impl Kobo {
             by_user |= wake::by_user(&input);
             holding = wake::holds_power(&input, holding);
         }
+    }
+
+    /// 等下一個輸入（最多 `timeout`），再收齊已經排隊的；筆在寫時多等 `PEN_BATCH` 湊成一批，一批只送一次螢幕更新
+    #[must_use]
+    pub fn next_batch(&self, timeout: Duration) -> Vec<Input> {
+        let Some(first) = self.next(timeout) else { return Vec::new() };
+        let started = Instant::now();
+        let mut pen = matches!(first, Input::Pen { .. });
+        let mut batch = vec![first];
+        while batch.len() < BATCH_LIMIT {
+            let input = if pen {
+                let Some(left) = PEN_BATCH.checked_sub(started.elapsed()) else { break };
+                self.next(left)
+            } else {
+                self.inputs.try_recv().ok()
+            };
+            let Some(input) = input else { break };
+            pen |= matches!(input, Input::Pen { .. });
+            batch.push(input);
+        }
+        batch
     }
 
     /// 等下一個輸入，最多 `timeout`

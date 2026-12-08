@@ -11,6 +11,7 @@ pub use context::Context;
 pub use platform::{Platform, Status};
 pub use screen::{Action, Command, Refresh, Screen};
 
+use crate::base::geometry::Rect;
 use crate::input::gesture::{Gesture, Recognizer};
 use crate::input::{Button, Input, Seconds};
 use crate::render::graphics::Canvas;
@@ -51,6 +52,9 @@ pub struct App<P: Platform> {
     last_tap: Option<Seconds>,
     /// 上一次處理完的時間：在這之前發生的點擊是忙的時候進來的，丟掉
     ready_at: Seconds,
+    /// 一批輸入處理中：畫好的區域先合併，整批處理完才送一次（`inputs`）
+    batching: bool,
+    deferred: Option<(Rect, Refresh)>,
 }
 
 /// 要限制間隔的手勢：點擊、長按、滑動、翻頁鍵放開（畫面在放開時翻頁；手寫筆、橡皮擦不限）
@@ -79,6 +83,8 @@ impl<P: Platform> App<P> {
             power_since: None,
             last_tap: None,
             ready_at: Seconds::NEG_INFINITY,
+            batching: false,
+            deferred: None,
         };
         app.redraw(Refresh::Full);
         app
@@ -108,6 +114,22 @@ impl<P: Platform> App<P> {
     #[must_use]
     pub const fn context(&self) -> &Context {
         &self.context
+    }
+
+    /// 送進一批原始輸入事件：畫好的區域（筆跡）合併成一次螢幕更新，筆寫得快時不會塞住
+    pub fn inputs(&mut self, inputs: impl IntoIterator<Item = Input>) {
+        self.batching = true;
+        for input in inputs {
+            self.input(input);
+            if self.outcome.is_some() {
+                break;
+            }
+        }
+        self.batching = false;
+        if let Some((rect, mode)) = self.deferred.take() {
+            self.platform.present(&self.canvas, rect, mode);
+            self.shown.copy_rect(&self.canvas, rect);
+        }
     }
 
     /// 送進一個原始輸入事件
@@ -178,6 +200,14 @@ impl<P: Platform> App<P> {
                     refresh = refresh.max(Some(if whole { Refresh::Full } else { Refresh::Partial }));
                 }
                 Command::Redraw(mode) => refresh = refresh.max(Some(mode)),
+                Command::Painted(rect, mode) if self.batching => {
+                    if let Some(rect) = rect.intersection(self.canvas.rect()) {
+                        self.deferred = Some(match self.deferred {
+                            Some((previous, earlier)) => (previous.union(rect), earlier.max(mode)),
+                            None => (rect, mode),
+                        });
+                    }
+                }
                 Command::Painted(rect, mode) => {
                     if let Some(rect) = rect.intersection(self.canvas.rect()) {
                         self.platform.present(&self.canvas, rect, mode);

@@ -17,9 +17,9 @@ const ABS_MT_TRACKING_ID: u16 = 0x39;
 const ABS_MT_PRESSURE: u16 = 0x3a;
 const TOOL_PEN: i32 = 1;
 const SLOTS: usize = 10;
-/// 筆離開後這麼短的時間內、這麼近的地方又碰到，當成同一筆畫
+/// 筆離開後這麼短的時間內、這麼近的地方（約 8 公釐，寫得快時 0.1 秒會移動好幾公釐）又碰到，當成同一筆畫
 const PEN_REJOIN_TIME: Seconds = 0.1;
-const PEN_REJOIN_DISTANCE: i64 = 36;
+const PEN_REJOIN_DISTANCE: i64 = 96;
 /// 壓力的滿值（面板回報的範圍，只用來換成 0～1）
 const PRESSURE_MAX: f32 = 4096.0;
 /// `struct input_event` 在 32 位元 ARM 上的大小
