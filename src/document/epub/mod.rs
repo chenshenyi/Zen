@@ -1,5 +1,6 @@
 //! EPUB：打開 ZIP、讀套件文件與目錄；章節內容由 `content` 轉成段落。
 
+pub mod content;
 pub mod package;
 pub mod toc;
 
