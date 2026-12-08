@@ -15,6 +15,8 @@ pub struct Chapter {
     pub path: String,
     /// 解開後的大小（位元組），用來估計全書進度
     pub size: usize,
+    /// 文字 EPUB 的 `zen:chars`（這個檔的字數）
+    pub chars: Option<u32>,
 }
 
 #[derive(Debug)]
@@ -25,6 +27,8 @@ pub struct Epub {
     pub chapters: Vec<Chapter>,
     pub toc: Vec<TocEntry>,
     pub cover: Option<String>,
+    /// Zen 的文字 EPUB（`zen:profile` = `text 1`，`docs/epub.md`）：目錄沒指到的檔接著前一個排
+    pub text: bool,
 }
 
 impl Epub {
@@ -43,9 +47,13 @@ impl Epub {
         let chapters: Vec<Chapter> = package
             .spine
             .iter()
-            .filter_map(|id| package.manifest.get(id))
-            .filter(|item| archive.contains(&item.path))
-            .map(|item| Chapter { path: item.path.clone(), size: archive.size(&item.path).unwrap_or(0) })
+            .filter_map(|id| Some((id, package.manifest.get(id)?)))
+            .filter(|(_, item)| archive.contains(&item.path))
+            .map(|(id, item)| Chapter {
+                path: item.path.clone(),
+                size: archive.size(&item.path).unwrap_or(0),
+                chars: package.chars.get(id).copied(),
+            })
             .collect();
         if chapters.is_empty() {
             return Err("EPUB 的閱讀順序裡沒有文件".to_owned());
@@ -71,7 +79,9 @@ impl Epub {
             .find(|item| item.properties.split_whitespace().any(|property| property == "cover-image"))
             .or_else(|| package.cover.as_ref().and_then(|id| package.manifest.get(id)))
             .map(|item| item.path.clone());
-        Ok(Self { archive, title: package.title, author: package.authors.join("、"), chapters, toc, cover })
+        let text = package.profile.as_deref() == Some(package::TEXT_PROFILE)
+            && chapters.iter().all(|chapter| chapter.chars.is_some());
+        Ok(Self { archive, title: package.title, author: package.authors.join("、"), chapters, toc, cover, text })
     }
 
     /// 章節（或圖片等）原始內容
@@ -86,6 +96,20 @@ impl Epub {
     /// 讀不到時回傳原因
     pub fn read_text(&self, path: &str) -> Result<String, String> {
         self.archive.read_text(path)
+    }
+
+    /// 一段一段連著排的範圍：每段的第一個檔在閱讀順序裡的位置（遞增，第一個是 0）。
+    /// 一般 EPUB 每個檔自己一段；文字 EPUB 的一段是目錄指到的檔加上後面目錄沒指到的（同一章的延續）
+    #[must_use]
+    pub fn sections(&self) -> Vec<usize> {
+        if !self.text {
+            return (0..self.chapters.len()).collect();
+        }
+        let mut starts: Vec<usize> = self.toc.iter().filter_map(|entry| self.chapter_of(&entry.path)).collect();
+        starts.push(0);
+        starts.sort_unstable();
+        starts.dedup();
+        starts
     }
 
     /// 路徑在閱讀順序裡的位置

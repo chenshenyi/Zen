@@ -15,6 +15,13 @@ pub const fn f32_from_usize(value: usize) -> f32 {
     value as f32
 }
 
+/// u64 → f32；用在算比例（字數、位元組數），差一點點的精度不影響百分比
+#[expect(clippy::as_conversions, clippy::cast_precision_loss, reason = "只用來算比例")]
+#[must_use]
+pub const fn f32_from_u64(value: u64) -> f32 {
+    value as f32
+}
+
 /// f64 → f32（幾何計算的結果，精度足夠）
 #[expect(clippy::as_conversions, clippy::cast_possible_truncation, reason = "幾何座標在 f32 的精度內")]
 #[must_use]
