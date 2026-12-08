@@ -256,6 +256,9 @@ impl<P: Platform> App<P> {
                 Some(Refresh::Partial)
             }
             Action::Sort(_)
+            | Action::ShowFilter
+            | Action::PickFilterField(_)
+            | Action::Filter(_)
             | Action::ShowLight
             | Action::RescanLibrary
             | Action::Open(_)

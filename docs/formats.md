@@ -1,44 +1,91 @@
 # Zen 存在 Kobo 上的檔案
 
-全部在 Zen 自己的資料夾 `/mnt/onboard/.adds/zen/`（執行檔旁邊），不寫 Kobo 的資料庫或 `.kobo/`。
-寫入一律經 `base::storage::write_atomically`：同一個資料夾寫暫存檔、fsync、rename 取代。
+照 [XDG Base Directory](https://specifications.freedesktop.org/basedir-spec/latest/) 放；Kobo 上 Zen 的 `HOME` 是 `/mnt/onboard`
+（`zen.sh` 只對 zen 這個程序設定）。`XDG_*_HOME` 是絕對路徑時用它，否則用下表的預設位置。
+這些都是以「.」開頭的資料夾：Kobo 不會掃描、不會匯入裡面的書，Zen 的書庫跟 Kobo 原廠的分開。
+
+| 資料夾 | Kobo 上的位置 | 內容 |
+|---|---|---|
+| 設定 `$XDG_CONFIG_HOME/zen/` | `/mnt/onboard/.config/zen/` | `settings.toml` |
+| 資料 `$XDG_DATA_HOME/zen/` | `/mnt/onboard/.local/share/zen/` | `books/`（書檔）、`library.json`（書目）、`progress/`、`ink/` |
+| 快取 `$XDG_CACHE_HOME/zen/` | `/mnt/onboard/.cache/zen/` | `scan.json`（找書的快取，可以整個刪掉） |
+| 狀態 `$XDG_STATE_HOME/zen/` | `/mnt/onboard/.local/state/zen/` | `zen.log`、`zen.log.old`、`.reboot` |
+
+程式本身（`zen`、`zen.sh`、`fonts/`）在 `/mnt/onboard/.adds/zen/`（NickelMenu 的慣例）。
+舊版放在 `.adds/zen/` 的 `settings.toml`、`progress/`、`ink/` 第一次啟動時搬到上面的位置（新位置已經有的不覆蓋），
+舊的 `library.json`（當時只是找書的快取）刪掉。
+
+Zen 寫檔一律經 `base::storage::write_atomically`：同一個資料夾寫暫存檔、fsync、rename 取代。
 讀不懂的檔案當作沒有（用預設值），不讓程式停下來。
 
-| 檔案 | 內容 |
-|---|---|
-| `settings.toml` | 設定（下表） |
-| `library.json` | 書的清單（掃描結果的快取） |
-| `progress/<識別碼>.json` | 每本書的閱讀進度與書籤 |
-| `ink/<識別碼>.json` | 每本 PDF 的筆跡 |
-| `zen.log` | 這次執行的紀錄（`zen.sh` 寫）；上一次的改名成 `zen.log.old` |
-| `.reboot` | Zen 結束時要重新開機才會有；`zen.sh` 看到後刪掉並重新開機 |
+| 檔案 | 誰寫 | 內容 |
+|---|---|---|
+| `books/` | Zen Management（或手動複製） | EPUB、PDF；可以有子資料夾，以「.」開頭的略過 |
+| `library.json` | Zen Management；Zen 只讀 | 自訂欄位的定義與每本書的值（下面） |
+| `settings.toml` | Zen 與 Zen Management | 設定（下表）；USB 連線時 Zen 沒在跑，兩邊不會同時寫 |
+| `progress/<識別碼>.json` | Zen | 每本書的閱讀進度與書籤 |
+| `ink/<識別碼>.json` | Zen | 每本 PDF 的筆跡 |
+| `scan.json` | Zen | 書檔的路徑、大小、修改時間與識別碼，沒變的檔不重算識別碼 |
+| `zen.log` | `zen.sh` | 這次執行的紀錄；上一次的改名成 `zen.log.old` |
+| `.reboot` | Zen | Zen 結束時要重新開機才會有；`zen.sh` 看到後刪掉並重新開機 |
 
 ## 書的識別碼
 
 檔案大小（8 位元組、little-endian）接著檔案開頭最多 64 KiB，算 64 位元 FNV-1a，寫成 16 個小寫十六進位字元。
-只讀開頭，大的 PDF 也很快；書改名或搬資料夾後，進度與筆跡仍對得上。
+只讀開頭，大的 PDF 也很快；書改名或搬資料夾後，進度、筆跡與書目仍對得上。
+
+## library.json
+
+```json
+{
+  "version": 1,
+  "fields": [
+    {"name": "書名", "type": "text", "multiple": false, "show": "title"},
+    {"name": "作者", "type": "text", "multiple": true, "show": "detail"},
+    {"name": "書櫃", "type": "text", "multiple": true, "show": "none"},
+    {"name": "集數", "type": "number", "multiple": false, "show": "detail"}
+  ],
+  "books": [
+    {"id": "0123456789abcdef", "file": "小說/某本書.epub", "added": 1800000000,
+     "values": {"書名": ["某本書"], "作者": ["某人"], "書櫃": ["小說", "長篇"], "集數": [3]}}
+  ]
+}
+```
+
+- `version`：格式版本，目前是 1。比 Zen 認得的新時，Zen 當作沒有書目（只用檔名列書）並在記錄檔警告。
+- `fields`：欄位依這個順序顯示。沒有內建欄位，書名、作者、書櫃都是使用者自己定義的欄位。
+  - `name`：欄位名稱，不重複。
+  - `type`：`text`（預設）或 `number`。數字欄位排序照大小，值寫成 JSON 數字。
+  - `multiple`：能不能有好幾個值（預設 `false`）。單一值的欄位最多一個值。
+  - `show`：書庫一列怎麼顯示。`title` 當書名（大字，有好幾個時用第一個有值的），`detail` 是書名下面的小字
+    （依欄位順序以「 · 」分隔，最後加格式），`none`（預設）不顯示，但仍可排序、篩選。
+- `books`：每本書一筆。
+  - `id`：識別碼（上一節）。Zen 先用識別碼對到書檔，對不到再用 `file`。
+  - `file`：相對於 `books/`、以「/」分隔的路徑。
+  - `added`：加入書庫的時間（Unix 秒），「加入時間」排序用；沒有時用 0。
+  - `values`：欄位名稱對到值的陣列（單一值的欄位也是陣列）。沒有值的欄位不寫。
+- `books/` 裡有、書目裡沒有的書照樣列出：書名用檔名（去掉資料夾與副檔名），加入時間用檔案的修改時間。
+  書目裡有、`books/` 裡找不到的書不列。
 
 ## settings.toml
 
-鍵名是 kebab-case；沒寫的鍵用預設值。視窗上能改的只有字級、前光、排序與方向，其他的直接改這個檔。
+鍵名是 kebab-case；沒寫的鍵用預設值。
 
 | 鍵 | 預設 | 說明 |
 |---|---|---|
-| `library` | `"/mnt/onboard"` | 找書的資料夾（含子資料夾，以 `.` 開頭的略過） |
 | `font-size` | `44.0` | EPUB 內文字級（像素，300 DPI）；選單提供 32～64 |
 | `line-height` | `1.6` | 行高（字級的倍數） |
 | `margin` | `80` | EPUB 與頁尾四周的留白（像素） |
 | `pen-width` | `4.0` | 手寫筆的粗細（像素） |
 | `full-refresh-every` | `8` | 翻幾頁做一次全畫面重刷（0 不做） |
-| `sort` | `"recent"` | 書庫排序：`recent`、`title`、`author`、`added` |
 | `rotation` | `0` | 螢幕方向：0 直式，1～3 順時針轉 90 度的倍數 |
 | `[light]` `on`、`brightness`、`warmth` | `true`、`30`、`3` | 前光：亮度 0～100、色溫 0～10（0 最冷） |
+| `[sort]` `by` | `"recent"` | 書庫排序：`recent`（最近閱讀）、`added`（加入時間）、`file`（檔名）、`field`（自訂欄位） |
+| `[sort]` `field` | `""` | `by = "field"` 時的欄位名稱 |
+| `[sort]` `descending` | `false` | 反過來排；沒有值的書不論正反都在最後 |
+| `[filter]` `field`、`value` | `""` | 只列出 `field` 欄位有 `value` 這個值的書（數字照 Zen 顯示的寫法比對）；`field` 空白時不篩選 |
 
-## library.json
-
-陣列，每本書一個物件：`id`（識別碼）、`path`（相對於書庫資料夾、以 `/` 分隔）、`kind`（`epub`／`pdf`）、
-`title`、`author`、`size`、`modified`（檔案修改時間）、`added`（第一次出現在書庫的時間）；時間都是 Unix 秒。
-啟動時對照書庫資料夾更新：大小與修改時間沒變的書不重新讀書籍資料。
+舊版的 `sort = "recent"`（字串）也讀得懂：`title`、`author` 變成依「書名」「作者」欄位排序。
 
 ## progress/&lt;識別碼&gt;.json
 

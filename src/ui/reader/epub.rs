@@ -250,7 +250,7 @@ mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::data::settings::Settings;
+    use crate::data::paths::Paths;
     use crate::document::epub::sample;
     use crate::document::zip::Archive;
     use crate::render::text::Font;
@@ -258,9 +258,8 @@ mod tests {
     #[test]
     fn neighbouring_chapters_are_laid_out_ahead_and_far_ones_dropped() {
         let folder = tempfile::tempdir().unwrap();
-        Settings { library: folder.path().to_path_buf(), ..Settings::default() }.save(folder.path()).unwrap();
         let font = Font::load(Path::new("assets/fonts/Iansui-Regular.ttf")).unwrap();
-        let context = Context::load(folder.path().to_path_buf(), font, 0);
+        let context = Context::load(Paths::under(folder.path()), font, 0);
         let chapters = [("一.xhtml", "<p>甲</p>"), ("二.xhtml", "<p>乙</p>"), ("三.xhtml", "<p>丙</p>")];
         let epub = Epub::from_archive(Archive::from_bytes(sample("書", &chapters)).unwrap()).unwrap();
         let mut document = EpubDocument::new(epub);

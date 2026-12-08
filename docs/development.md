@@ -25,12 +25,12 @@
 照操作腳本一步步送輸入，`shot` 的地方把「已經送到螢幕的內容」存成 PNG：漏送的更新會在截圖上看得出來。
 
 ```sh
-mise run sim -- --samples build/library                       # 產生合成的書庫（8 本 EPUB、3 本 PDF）
-mise run sim -- --library build/library --out build/out 腳本.txt
+mise run sim -- --samples build/sample                        # 產生合成的書庫與書目（8 本 EPUB、3 本 PDF）
+mise run sim -- --root build/sample --out build/out 腳本.txt
 ```
 
-`--data` 指定 Zen 的資料夾（預設 `<輸出>/data`，設定、進度、筆跡都在這裡；同一個資料夾重跑會接著上次的狀態），
-`--font` 指定字型（預設 `assets/fonts/Iansui-Regular.ttf`）。
+`--root` 是 Zen 的資料夾，配置同 `Paths::under`：`config/`（設定）、`data/`（書目、進度、筆跡）、`data/books/`（書）、
+`cache/`、`state/`；同一個資料夾重跑會接著上次的狀態。`--font` 指定字型（預設 `assets/fonts/Iansui-Regular.ttf`）。
 
 腳本一行一個動作，`#` 之後是註解，座標是目前方向下的螢幕像素：
 
@@ -49,9 +49,9 @@ mise run sim -- --library build/library --out build/out 腳本.txt
 
 ## 在 Kobo 上
 
-- 裝置上的檔案：`/mnt/onboard/.adds/zen/`（`zen`、`zen.sh`、`fonts/`、`LICENSE`，以及 Zen 自己寫的資料，見 `formats.md`），
-  NickelMenu 的項目在 `/mnt/onboard/.adds/nm/zen`。`mise run kobo` 只新增或覆蓋這些檔，不刪裝置上的任何東西。
-- `zen.sh`（`packaging/kobo/`）停掉 Nickel 與 Wi-Fi、執行 Zen，結束後重新開機或把 Nickel 開回來；輸出在 `.adds/zen/zen.log`（上一次的改名成 `zen.log.old`），含選到的輸入裝置、觸控面板範圍、開頭 20 筆觸控事件、
+- 裝置上的程式：`/mnt/onboard/.adds/zen/`（`zen`、`zen.sh`、`fonts/`、`LICENSE`），NickelMenu 的項目在 `/mnt/onboard/.adds/nm/zen`。
+  `mise run kobo` 只新增或覆蓋這些檔，不刪裝置上的任何東西。設定、書與書目照 XDG 放在 `/mnt/onboard` 底下（`formats.md`）。
+- `zen.sh`（`packaging/kobo/`）停掉 Nickel 與 Wi-Fi、執行 Zen，結束後重新開機或把 Nickel 開回來；輸出在 `.local/state/zen/zen.log`（上一次的改名成 `zen.log.old`），含選到的輸入裝置、觸控面板範圍、開頭 20 筆觸控事件、
   所有電源裝置與選到的電池、每次休眠與醒來的 `wakeup_count`／`pm_wakeup_irq` 與醒來後收到的輸入（實機除錯用）。
   每寫一行就 `fsync`：強制關機時沒寫回的檔案在 FAT 上會變成別的檔案的舊資料。
 - 硬體介面（螢幕的 ioctl、觸控與按鍵、前光、電池、休眠）記在 `hardware.md`。還沒在實機確認的：時鐘的時區、橫式時翻頁鍵要不要對調。
@@ -62,7 +62,7 @@ mise run sim -- --library build/library --out build/out 腳本.txt
 |---|---|
 | `base` | 幾何、數值轉換（lint 擋掉 `as` 與整數除法，一律經這裡）、紀錄、原子寫檔 |
 | `render` | 灰階畫布與點陣化（自己寫的反鋸齒）、圖示（`assets/icons/` 的 SVG）、圖片解碼、文字（HarfRust 排字、skrifa 取字形） |
-| `data` | 書庫（掃描、識別碼、閱讀進度）、書籍資料、設定、筆跡 |
+| `data` | 資料夾位置（XDG）、書庫（書目與自訂欄位、找書與識別碼、排序與篩選、閱讀進度）、設定、筆跡 |
 | `document` | ZIP、寬鬆的 XHTML 斷詞、EPUB（套件文件、目錄、內文）、排版（分行、禁則、分頁）、PDF（hayro） |
 | `app` | `App`：畫面堆疊、指令、重畫與差異更新；`Platform` 介面 |
 | `ui` | 書庫首頁、閱讀畫面（EPUB／PDF、目錄、手寫筆）、選單與對話框、共用元件 |

@@ -1,6 +1,6 @@
-//! 資料：書庫、書名與作者、設定。
+//! 資料：資料夾位置、書庫（書目、進度）、筆跡、設定。
 
 pub mod ink;
 pub mod library;
-pub mod metadata;
+pub mod paths;
 pub mod settings;

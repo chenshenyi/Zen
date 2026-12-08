@@ -1,11 +1,12 @@
-//! 書庫首頁：依設定排序的書單，分頁；上方有排序與主選單。
+//! 書庫首頁：依設定篩選、排序的書單，分頁；上方有篩選、排序與主選單。排序與篩選都可以用自訂欄位。
 
 pub mod rows;
 
 use crate::app::{Action, Command, Context, Refresh, Screen};
 use crate::base::geometry::Rect;
 use crate::base::numeric::{index, quotient, quotient_usize};
-use crate::data::settings::SortKey;
+use crate::data::library::order;
+use crate::data::settings::{Filter, Sort, SortBy};
 use crate::input::Button;
 use crate::input::gesture::{Direction, Gesture};
 use crate::render::graphics::Canvas;
@@ -14,6 +15,7 @@ use crate::ui::overlays::light::LightDialog;
 use crate::ui::overlays::menu::{Menu, MenuItem};
 use crate::ui::overlays::notice::Notice;
 use crate::ui::reader;
+use crate::ui::reader::contents::Contents;
 use crate::ui::theme::{BAR_HEIGHT, BLACK, BODY_SIZE, GRAY, PADDING, ROW_HEIGHT, SMALL_SIZE};
 use crate::ui::widgets::bar::{pager, top_bar};
 use crate::ui::widgets::hits::Hits;
@@ -21,6 +23,7 @@ use crate::ui::widgets::text::{Align, label};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Target {
+    Filter,
     Sort,
     Menu,
     Book(String),
@@ -49,14 +52,28 @@ impl Home {
     fn tap(&mut self, target: Target, rect: Rect, context: &Context) -> Vec<Command> {
         match target {
             Target::Sort => {
-                let items = SortKey::ALL
-                    .iter()
-                    .map(|key| {
-                        MenuItem::new(key.label(), None, Action::Sort(*key)).checked(*key == context.settings.sort)
+                let current = &context.settings.sort;
+                let keep = |sort: Sort| Sort { descending: current.descending, ..sort };
+                let mut choices = vec![
+                    ("最近閱讀".to_owned(), keep(Sort::default())),
+                    ("加入時間".to_owned(), keep(Sort { by: SortBy::Added, ..Sort::default() })),
+                    ("檔名".to_owned(), keep(Sort { by: SortBy::File, ..Sort::default() })),
+                ];
+                choices.extend(
+                    context.library.fields.iter().map(|field| (field.name.clone(), keep(Sort::field(&field.name)))),
+                );
+                let mut items: Vec<MenuItem> = choices
+                    .into_iter()
+                    .map(|(name, sort)| {
+                        let checked = sort.by == current.by && sort.field == current.field;
+                        MenuItem::new(&name, None, Action::Sort(sort)).checked(checked)
                     })
                     .collect();
+                let reversed = Sort { descending: !current.descending, ..current.clone() };
+                items.push(MenuItem::new("反向", None, Action::Sort(reversed)).checked(current.descending));
                 vec![Command::Push(Box::new(Menu::new(items, rect)))]
             }
+            Target::Filter => vec![Command::Act(Action::ShowFilter)],
             Target::Menu => {
                 let items = vec![
                     MenuItem::new("前光", Some(Icon::Light), Action::ShowLight),
@@ -84,10 +101,10 @@ impl Screen for Home {
             context,
             bar,
             (None, "書庫"),
-            &[(Icon::Sort, Target::Sort), (Icon::Menu, Target::Menu)],
+            &[(Icon::Filter, Target::Filter), (Icon::Sort, Target::Sort), (Icon::Menu, Target::Menu)],
             &mut self.hits,
         );
-        let books = context.library.sorted(context.settings.sort);
+        let books = order::arranged(&context.library, &context.settings.sort, &context.settings.filter);
         let per_page = index(quotient(list.height(), ROW_HEIGHT)).max(1);
         self.pages = quotient_usize(books.len() + per_page - 1, per_page).max(1);
         self.page = self.page.min(self.pages - 1);
@@ -100,11 +117,12 @@ impl Screen for Home {
             self.hits.push(row, Target::Book(book.id.clone()));
         }
         if books.is_empty() {
+            let filtered = context.settings.filter.is_active();
             let hint = list.split_top(quotient(list.height(), 3)).1;
             label(
                 canvas,
                 &context.font,
-                "書庫裡還沒有書",
+                if filtered { "沒有符合篩選的書" } else { "書庫裡還沒有書" },
                 hint.split_top(BAR_HEIGHT).0,
                 (BODY_SIZE, BLACK, Align::Center),
             );
@@ -112,12 +130,19 @@ impl Screen for Home {
             label(
                 canvas,
                 &context.font,
-                "把 EPUB 或 PDF 放進 Kobo，再從選單「重新找書」",
+                if filtered {
+                    "點上方的篩選換一個條件"
+                } else {
+                    "用 Zen Management 匯入書，再從選單「重新找書」"
+                },
                 detail,
                 (SMALL_SIZE, GRAY, Align::Center),
             );
         }
-        let info = format!("{} 本　依{}排序", books.len(), context.settings.sort.label());
+        let filter = &context.settings.filter;
+        let shown_filter =
+            if filter.is_active() { format!("　{}：{}", filter.field, filter.value) } else { String::new() };
+        let info = format!("{} 本　依{}排序{shown_filter}", books.len(), context.settings.sort.label());
         pager(
             canvas,
             context,
@@ -148,11 +173,45 @@ impl Screen for Home {
 
     fn act(&mut self, action: Action, context: &mut Context) -> Vec<Command> {
         match action {
-            Action::Sort(key) => {
-                context.settings.sort = key;
+            Action::Sort(sort) => {
+                context.settings.sort = sort;
                 context.save_settings();
                 self.page = 0;
                 vec![Command::Redraw(Refresh::Partial)]
+            }
+            Action::Filter(filter) => {
+                context.settings.filter = filter;
+                context.save_settings();
+                self.page = 0;
+                vec![Command::Redraw(Refresh::Partial)]
+            }
+            Action::ShowFilter => {
+                let current = &context.settings.filter;
+                let mut choices = vec![("不篩選".to_owned(), Action::Filter(Filter::default()))];
+                choices.extend(
+                    context
+                        .library
+                        .fields
+                        .iter()
+                        .map(|field| (field.name.clone(), Action::PickFilterField(field.name.clone()))),
+                );
+                let selected = if current.is_active() {
+                    choices.iter().position(|(name, _)| *name == current.field)
+                } else {
+                    Some(0)
+                };
+                vec![Command::Push(Box::new(Contents::choices("篩選", choices, selected)))]
+            }
+            Action::PickFilterField(field) => {
+                let current = &context.settings.filter;
+                let mut choices = vec![("全部".to_owned(), Action::Filter(Filter::default()))];
+                choices.extend(order::values_of(&context.library, &field).into_iter().map(|(value, count)| {
+                    let filter = Filter { field: field.clone(), value: value.clone() };
+                    (format!("{value}（{count}）"), Action::Filter(filter))
+                }));
+                let chosen = Action::Filter(current.clone());
+                let selected = choices.iter().position(|(_, choice)| *choice == chosen);
+                vec![Command::Push(Box::new(Contents::choices(&field, choices, selected)))]
             }
             Action::ShowLight => vec![Command::Push(Box::new(LightDialog::default()))],
             Action::RescanLibrary => {

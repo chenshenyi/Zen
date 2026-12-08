@@ -4,7 +4,7 @@ use std::fmt;
 
 use super::Context;
 use crate::base::geometry::Rect;
-use crate::data::settings::{Light, SortKey};
+use crate::data::settings::{Filter, Light, Sort};
 use crate::input::gesture::Gesture;
 use crate::render::graphics::Canvas;
 
@@ -22,7 +22,11 @@ pub enum Refresh {
 /// 選單與對話框送出的動作；App 處理全域的，其他交給最上層的畫面（`Screen::act`）
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    Sort(SortKey),
+    /// 書庫：改排序、打開篩選的欄位清單、選了一個欄位（列出它的值）、套用篩選
+    Sort(Sort),
+    ShowFilter,
+    PickFilterField(String),
+    Filter(Filter),
     /// 順時針轉 90 度
     Rotate,
     ShowLight,

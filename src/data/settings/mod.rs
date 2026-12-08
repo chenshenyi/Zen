@@ -1,8 +1,8 @@
-//! 設定：`<資料目錄>/settings.toml`。沒有檔案或欄位時用預設值；寫回時整個檔案重新產生。
+//! 設定：`<設定目錄>/settings.toml`。沒有檔案或欄位時用預設值；寫回時整個檔案重新產生。
 
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
@@ -10,29 +10,91 @@ use crate::base::storage::write_atomically;
 
 pub const FILE_NAME: &str = "settings.toml";
 
+/// 書庫依什麼排序
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
-pub enum SortKey {
+pub enum SortBy {
     /// 最近打開的在前
     #[default]
     Recent,
-    Title,
-    Author,
     /// 最新加入的在前
     Added,
+    /// 檔名
+    File,
+    /// 一個自訂欄位（`Sort::field`）
+    Field,
 }
 
-impl SortKey {
-    pub const ALL: [Self; 4] = [Self::Recent, Self::Title, Self::Author, Self::Added];
+/// 書庫的排序：依什麼、哪個欄位、是否反過來
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default, rename_all = "kebab-case", from = "SortInput")]
+pub struct Sort {
+    pub by: SortBy,
+    /// `by` 是 `field` 時的欄位名稱
+    pub field: String,
+    pub descending: bool,
+}
 
+impl Sort {
     #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Recent => "最近閱讀",
-            Self::Title => "書名",
-            Self::Author => "作者",
-            Self::Added => "加入時間",
+    pub fn field(name: &str) -> Self {
+        Self { by: SortBy::Field, field: name.to_owned(), descending: false }
+    }
+
+    /// 給人看的名稱
+    #[must_use]
+    pub fn label(&self) -> String {
+        let name = match self.by {
+            SortBy::Recent => "最近閱讀",
+            SortBy::Added => "加入時間",
+            SortBy::File => "檔名",
+            SortBy::Field => self.field.as_str(),
+        };
+        if self.descending { format!("{name}（反向）") } else { name.to_owned() }
+    }
+}
+
+/// 舊版的 `sort = "recent"` 也讀得懂：書名、作者變成同名的欄位
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SortInput {
+    Name(String),
+    Table {
+        #[serde(default)]
+        by: SortBy,
+        #[serde(default)]
+        field: String,
+        #[serde(default)]
+        descending: bool,
+    },
+}
+
+impl From<SortInput> for Sort {
+    fn from(input: SortInput) -> Self {
+        match input {
+            SortInput::Table { by, field, descending } => Self { by, field, descending },
+            SortInput::Name(name) => match name.as_str() {
+                "added" => Self { by: SortBy::Added, ..Self::default() },
+                "title" => Self::field("書名"),
+                "author" => Self::field("作者"),
+                _ => Self::default(),
+            },
         }
+    }
+}
+
+/// 書庫的篩選：只顯示 `field` 欄位有 `value` 這個值的書；`field` 空白時不篩選
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Filter {
+    pub field: String,
+    pub value: String,
+}
+
+impl Filter {
+    #[must_use]
+    pub const fn is_active(&self) -> bool {
+        !self.field.is_empty()
     }
 }
 
@@ -54,8 +116,6 @@ impl Default for Light {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Settings {
-    /// 找書的資料夾（含子資料夾；以「.」開頭的資料夾略過）
-    pub library: PathBuf,
     /// EPUB 內文字級（像素，300 DPI）
     pub font_size: f32,
     /// 行高（字級的倍數）
@@ -67,7 +127,8 @@ pub struct Settings {
     /// 翻幾頁做一次全畫面重刷（0 不做）
     pub full_refresh_every: u32,
     pub light: Light,
-    pub sort: SortKey,
+    pub sort: Sort,
+    pub filter: Filter,
     /// 螢幕方向：0 直式，1～3 順時針轉 90 度的倍數
     pub rotation: u8,
 }
@@ -75,14 +136,14 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            library: PathBuf::from("/mnt/onboard"),
             font_size: 44.0,
             line_height: 1.6,
             margin: 80,
             pen_width: 4.0,
             full_refresh_every: 8,
             light: Light::default(),
-            sort: SortKey::default(),
+            sort: Sort::default(),
+            filter: Filter::default(),
             rotation: 0,
         }
     }
@@ -125,9 +186,20 @@ mod tests {
         let mut settings = Settings::load(directory).unwrap();
         assert!((settings.font_size - 50.0).abs() < f32::EPSILON);
         assert_eq!(settings.light, Light { warmth: 7, ..Light::default() });
-        assert_eq!(settings.sort, SortKey::Recent);
-        settings.sort = SortKey::Author;
+        assert_eq!(settings.sort, Sort::default());
+        settings.sort = Sort { descending: true, ..Sort::field("集數") };
+        settings.filter = Filter { field: "書櫃".to_owned(), value: "小說".to_owned() };
         settings.save(directory).unwrap();
         assert_eq!(Settings::load(directory).unwrap(), settings);
+    }
+
+    #[test]
+    fn old_sort_names_still_load() {
+        let temporary = tempfile::tempdir().unwrap();
+        fs::write(temporary.path().join(FILE_NAME), "sort = \"author\"\nlibrary = \"/mnt/onboard\"\n").unwrap();
+        let settings = Settings::load(temporary.path()).unwrap();
+        assert_eq!(settings.sort, Sort::field("作者"));
+        assert_eq!(settings.sort.label(), "作者");
+        assert!(!settings.filter.is_active());
     }
 }

@@ -1,5 +1,6 @@
-//! 裝置上的執行檔：由 `zen.sh` 在停掉 Kobo 原本的系統後啟動。資料與字型都在執行檔旁邊
-//! （`/mnt/onboard/.adds/zen/`）；結束時若要重新開機，留下 `.reboot` 給啟動腳本。
+//! 裝置上的執行檔：由 `zen.sh` 在停掉 Kobo 原本的系統後啟動。字型在執行檔旁邊（`/mnt/onboard/.adds/zen/`），
+//! 設定與書庫照 XDG 放在 `/mnt/onboard/.config/zen/` 等處（`data::paths`）；舊版放在執行檔旁邊的資料第一次啟動時搬過去。
+//! 結束時若要重新開機，在記錄檔的資料夾留下 `.reboot` 給啟動腳本。
 
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -11,6 +12,7 @@ fn run() -> Result<(), String> {
     use std::time::Duration;
 
     use zen::app::{App, Context, Outcome, Platform};
+    use zen::data::paths::Paths;
     use zen::device::kobo::Kobo;
     use zen::render::text::Font;
     use zen::ui::home::Home;
@@ -22,8 +24,12 @@ fn run() -> Result<(), String> {
     let executable = env::current_exe().map_err(|error| format!("找不到執行檔的位置：{error}"))?;
     let home = executable.parent().ok_or("執行檔沒有上層資料夾")?.to_path_buf();
     let font = Font::load(&home.join("fonts").join("Iansui-Regular.ttf"))?;
+    let paths = Paths::from_environment(|name| env::var_os(name));
+    paths.create();
+    paths.migrate_from(&home);
+    let state = paths.state.clone();
     let platform = Kobo::open()?;
-    let context = Context::load(home.clone(), font, platform.unix_time());
+    let context = Context::load(paths, font, platform.unix_time());
     let mut app = App::new(platform, context, Box::new(Home::default())).with_sleep_screen(sleep::draw);
     let outcome = loop {
         if let Some(outcome) = app.outcome() {
@@ -37,7 +43,7 @@ fn run() -> Result<(), String> {
         }
     };
     if outcome == Outcome::Reboot {
-        fs::write(home.join(".reboot"), b"").map_err(|error| format!("寫不了重新開機的標記：{error}"))?;
+        fs::write(state.join(".reboot"), b"").map_err(|error| format!("寫不了重新開機的標記：{error}"))?;
     }
     Ok(())
 }

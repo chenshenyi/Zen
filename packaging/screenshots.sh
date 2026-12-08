@@ -1,5 +1,5 @@
 #!/bin/sh
-# 重新產生 docs/screenshots/：合成的書庫（zen-sim --samples）、固定的時間與電量，照 packaging/screenshots/ 的腳本截圖。
+# 重新產生 docs/screenshots/：合成的書庫與書目（zen-sim --samples）、固定的時間與電量，照 packaging/screenshots/ 的腳本截圖。
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -8,8 +8,9 @@ rm -rf "$work"
 mkdir -p "$work" docs/screenshots
 cargo build --release --quiet --locked --bin zen-sim
 sim=target/release/zen-sim
-"$sim" --samples "$work/library"
+"$sim" --samples "$work/sample"
 for script in packaging/screenshots/*.txt; do
     name=$(basename "$script" .txt)
-    "$sim" --library "$work/library" --data "$work/data-$name" --out docs/screenshots "$script"
+    cp -R "$work/sample" "$work/root-$name"
+    "$sim" --root "$work/root-$name" --out docs/screenshots "$script"
 done

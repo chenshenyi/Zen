@@ -46,6 +46,8 @@ enum Target {
 #[derive(Debug)]
 pub struct Reader {
     book: Book,
+    /// 上方列顯示的書名
+    title: String,
     document: Box<dyn Document>,
     progress: Progress,
     chrome: bool,
@@ -70,6 +72,7 @@ pub fn open(id: &str, context: &Context) -> Result<Reader, String> {
     };
     let progress = context.library.progress.get(id).cloned().unwrap_or_default();
     let mut reader = Reader {
+        title: context.library.title(&book),
         book,
         document,
         progress,
@@ -104,7 +107,7 @@ impl Reader {
         self.progress.fraction = self.document.fraction();
         self.progress.opened = context.now;
         self.progress.finished = self.progress.finished || self.document.at_end();
-        if let Err(error) = self.progress.save(&context.data, &self.book.id) {
+        if let Err(error) = self.progress.save(&context.paths.data, &self.book.id) {
             warn(&format!("存不了閱讀進度：{error}"));
         }
         context.library.progress.insert(self.book.id.clone(), self.progress.clone());
@@ -202,7 +205,7 @@ impl Screen for Reader {
             let buttons =
                 [(Icon::Contents, Target::Contents), (bookmark, Target::Bookmark), (Icon::TextSize, Target::FontSize)];
             let bar = self.screen.split_top(BAR_HEIGHT).0;
-            top_bar(canvas, context, bar, (Some(Target::Back), &self.book.title), &buttons, &mut self.hits);
+            top_bar(canvas, context, bar, (Some(Target::Back), &self.title), &buttons, &mut self.hits);
         }
     }
 
@@ -269,6 +272,9 @@ impl Screen for Reader {
                 vec![Command::Redraw(Refresh::Full)]
             }
             Action::Sort(_)
+            | Action::ShowFilter
+            | Action::PickFilterField(_)
+            | Action::Filter(_)
             | Action::Rotate
             | Action::ShowLight
             | Action::Light(_)

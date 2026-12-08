@@ -171,37 +171,37 @@ fn draw(app: &mut App<Simulator>, values: &[i32]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::path::PathBuf;
 
     use super::*;
     use crate::app::{Context, Outcome, Platform};
-    use crate::data::settings::{Settings, SortKey};
+    use crate::data::paths::Paths;
+    use crate::data::settings::{Settings, SortBy};
     use crate::document::pdf;
     use crate::render::text::Font;
     use crate::ui::home::Home;
 
-    fn app(library: PathBuf, data: PathBuf) -> App<Simulator> {
-        Settings { library, ..Settings::default() }.save(&data).unwrap();
+    fn app(root: &Path) -> App<Simulator> {
         let font = Font::load(Path::new("assets/fonts/Iansui-Regular.ttf")).unwrap();
         let simulator = Simulator::default();
-        let context = Context::load(data, font, simulator.unix_time());
+        let context = Context::load(Paths::under(root), font, simulator.unix_time());
         App::new(simulator, context, Box::new(Home::default()))
     }
 
     #[test]
     fn menus_change_settings_and_only_changed_pixels_are_sent() {
         let temporary = tempfile::tempdir().unwrap();
-        let library = temporary.path().join("書庫");
+        let library = Paths::under(temporary.path()).books;
         fs::create_dir_all(&library).unwrap();
         for title in ["乙書", "甲書"] {
             fs::write(library.join(format!("{title}.epub")), title).unwrap();
         }
-        let mut app = app(library, temporary.path().to_path_buf());
+        let mut app = app(temporary.path());
         let script = "shot first\ntap 1236 66\ntap 1000 252\nshot sorted\nwait 60\nshot clock\n";
         let report = run(&mut app, script, temporary.path()).unwrap();
         assert!(report[0].contains("全畫面閃 1 次"), "{report:?}");
-        assert_eq!(app.context().settings.sort, SortKey::Title, "選單第二項是書名");
-        assert_eq!(Settings::load(temporary.path()).unwrap().sort, SortKey::Title, "設定有存檔");
+        assert_eq!(app.context().settings.sort.by, SortBy::Added, "選單第二項是加入時間");
+        let saved = Settings::load(&Paths::under(temporary.path()).config).unwrap();
+        assert_eq!(saved.sort.by, SortBy::Added, "設定有存檔");
         assert!(report[2].starts_with("clock: 更新 1 次"), "{report:?}");
         assert!(!report[2].contains("1440×"), "時鐘變了只送那一小塊：{report:?}");
         assert!(temporary.path().join("sorted.png").exists());
@@ -210,17 +210,19 @@ mod tests {
     #[test]
     fn pen_strokes_on_a_pdf_are_saved_and_the_eraser_removes_them() {
         let temporary = tempfile::tempdir().unwrap();
-        let library = temporary.path().join("書庫");
+        let library = Paths::under(temporary.path()).books;
         fs::create_dir_all(&library).unwrap();
         fs::write(library.join("講義.pdf"), pdf::sample(2)).unwrap();
-        let mut app = app(library, temporary.path().to_path_buf());
+        let mut app = app(temporary.path());
         let report =
             run(&mut app, "tap 700 200\nshot open\ndraw 400 600 900 700\nshot drawn\n", temporary.path()).unwrap();
         assert!(report[1].contains("全畫面閃 0 次"), "{report:?}");
         assert!(report[1].contains("更新") && !report[1].contains("1440×"), "筆畫只更新那一塊：{report:?}");
         let ink = || {
-            fs::read_to_string(temporary.path().join("ink").read_dir().unwrap().next().unwrap().unwrap().path())
-                .unwrap()
+            fs::read_to_string(
+                Paths::under(temporary.path()).data.join("ink").read_dir().unwrap().next().unwrap().unwrap().path(),
+            )
+            .unwrap()
         };
         assert!(ink().contains("points"), "{}", ink());
         run(&mut app, "erase 650 650 650 650\n", temporary.path()).unwrap();
@@ -230,9 +232,9 @@ mod tests {
     #[test]
     fn power_sleeps_on_a_short_press_and_exits_when_held() {
         let temporary = tempfile::tempdir().unwrap();
-        let library = temporary.path().join("書庫");
+        let library = Paths::under(temporary.path()).books;
         fs::create_dir_all(&library).unwrap();
-        let mut app = app(library, temporary.path().to_path_buf());
+        let mut app = app(temporary.path());
         run(&mut app, "press power\n", temporary.path()).unwrap();
         assert_eq!((app.platform().suspended, app.outcome()), (1, None));
         run(&mut app, "press power 3.5\n", temporary.path()).unwrap();
@@ -242,9 +244,9 @@ mod tests {
     #[test]
     fn taps_closer_than_the_interval_or_while_busy_are_dropped() {
         let temporary = tempfile::tempdir().unwrap();
-        let library = temporary.path().join("書庫");
+        let library = Paths::under(temporary.path()).books;
         fs::create_dir_all(&library).unwrap();
-        let mut app = app(library, temporary.path().to_path_buf());
+        let mut app = app(temporary.path());
         let tap = |target: &mut App<Simulator>, time: f64| {
             target.input(Input::Touch { id: 0, phase: Phase::Down, point: Point::new(1236, 66), time });
             target.input(Input::Touch { id: 0, phase: Phase::Up, point: Point::new(1236, 66), time: time + 0.05 });
@@ -267,10 +269,10 @@ mod tests {
     #[test]
     fn a_batch_of_pen_moves_is_sent_to_the_screen_once() {
         let temporary = tempfile::tempdir().unwrap();
-        let library = temporary.path().join("書庫");
+        let library = Paths::under(temporary.path()).books;
         fs::create_dir_all(&library).unwrap();
         fs::write(library.join("講義.pdf"), pdf::sample(2)).unwrap();
-        let mut app = app(library, temporary.path().to_path_buf());
+        let mut app = app(temporary.path());
         run(&mut app, "tap 700 200\n", temporary.path()).unwrap();
         let before = app.platform().presents.len();
         let pen = |phase, x, time| Input::Pen { phase, point: Point::new(x, 700), pressure: 0.5, time };
@@ -286,7 +288,7 @@ mod tests {
     #[test]
     fn script_errors_name_the_line() {
         let temporary = tempfile::tempdir().unwrap();
-        let mut app = app(temporary.path().to_path_buf(), temporary.path().to_path_buf());
+        let mut app = app(temporary.path());
         let error = run(&mut app, "# 註解\n\ntap 1 x\n", temporary.path()).unwrap_err();
         assert!(error.starts_with("第 3 行"), "{error}");
     }

@@ -1,5 +1,13 @@
-# 文件用的截圖：書庫、選單、前光、EPUB 閱讀、目錄、PDF 與手寫筆
+# 文件用的截圖：書庫、篩選、選單、前光、EPUB 閱讀、目錄、PDF 與手寫筆
 shot home
+tap 1110 66      # 篩選
+shot filter
+tap 700 552      # 書櫃
+shot filter-values
+tap 700 312      # 小說
+shot filtered
+tap 1110 66
+tap 700 192      # 不篩選
 tap 1368 66      # 主選單
 shot main-menu
 tap 1100 200     # 前光

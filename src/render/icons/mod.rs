@@ -34,6 +34,7 @@ pub enum Icon {
     Plus,
     Book,
     Sort,
+    Filter,
     Power,
     Exit,
 }
@@ -58,6 +59,7 @@ impl Icon {
             Self::Plus => include_str!("../../../assets/icons/plus.svg"),
             Self::Book => include_str!("../../../assets/icons/book.svg"),
             Self::Sort => include_str!("../../../assets/icons/sort.svg"),
+            Self::Filter => include_str!("../../../assets/icons/filter.svg"),
             Self::Power => include_str!("../../../assets/icons/power.svg"),
             Self::Exit => include_str!("../../../assets/icons/exit.svg"),
         }
@@ -135,7 +137,7 @@ pub fn coverage_at(mask: &Mask, column: i32, row: i32) -> u8 {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 19] = [
+    const ALL: [Icon; 20] = [
         Icon::Back,
         Icon::ChevronLeft,
         Icon::ChevronRight,
@@ -153,6 +155,7 @@ mod tests {
         Icon::Plus,
         Icon::Book,
         Icon::Sort,
+        Icon::Filter,
         Icon::Power,
         Icon::Exit,
     ];

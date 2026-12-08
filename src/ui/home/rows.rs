@@ -1,4 +1,4 @@
-//! 書庫的一列：書名，下方是作者與格式，右邊是閱讀進度。
+//! 書庫的一列：書名（「當書名」的欄位或檔名），下方是「顯示在下方」的欄位與格式，右邊是閱讀進度。
 
 use crate::app::Context;
 use crate::base::geometry::Rect;
@@ -31,12 +31,8 @@ pub fn book_row(canvas: &mut Canvas, context: &Context, rect: Rect, book: &Book,
         .inset(quotient(PADDING, 2))
         .inset_horizontal(-quotient(PADDING, 2))
         .split_top(quotient(rect.height() - PADDING, 2) + 8);
-    label(canvas, &context.font, &book.title, title, (BODY_SIZE, BLACK, Align::Left));
-    let detail_text = if book.author.is_empty() {
-        book.kind.label().to_owned()
-    } else {
-        format!("{}　·　{}", book.author, book.kind.label())
-    };
+    label(canvas, &context.font, &context.library.title(book), title, (BODY_SIZE, BLACK, Align::Left));
+    let detail_text = context.library.detail(book);
     label(canvas, &context.font, &detail_text, detail, (SMALL_SIZE, GRAY, Align::Left));
     let number = Rect::new(status.left, title.top, status.right, title.bottom);
     let bar_area = Rect::new(status.left, detail.top, status.right, detail.bottom);

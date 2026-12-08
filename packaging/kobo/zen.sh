@@ -1,11 +1,16 @@
 #!/bin/sh
 # 在 Kobo 上啟動 Zen：停掉 Nickel 與 Wi-Fi，執行 Zen，結束後重新開機或把 Nickel 開回來。
-# 由 NickelMenu 呼叫；輸出寫到同一個資料夾的 zen.log（上一次的改名成 zen.log.old）。步驟見 docs/hardware.md「啟動、退出與休眠」。
+# 由 NickelMenu 呼叫。程式在 .adds/zen/；設定與書庫照 XDG 放在 HOME（/mnt/onboard）底下，
+# 輸出寫到 ~/.local/state/zen/zen.log（上一次的改名成 zen.log.old）。步驟見 docs/hardware.md「啟動、退出與休眠」。
 
 home=/mnt/onboard/.adds/zen
+# Zen 的 HOME；只給 zen 這個程序，Nickel 重新啟動時沿用原本的環境
+zen_home=/mnt/onboard
+state="$zen_home/.local/state/zen"
 cd "$home" || exit 1
-[ -e "$home/zen.log" ] && mv -f "$home/zen.log" "$home/zen.log.old"
-exec >"$home/zen.log" 2>&1
+mkdir -p "$state"
+[ -e "$state/zen.log" ] && mv -f "$state/zen.log" "$state/zen.log.old"
+exec >"$state/zen.log" 2>&1
 echo "zen.sh：$(date)"
 
 # 只在 Sage（383）上執行
@@ -35,13 +40,13 @@ wpa_cli -i "$INTERFACE" terminate
 ifconfig "$INTERFACE" down
 [ -e /dev/wmtWifi ] && echo 0 >/dev/wmtWifi
 
-rm -f "$home/.reboot"
-"$home/zen"
+rm -f "$state/.reboot"
+HOME="$zen_home" "$home/zen"
 echo "zen.sh：zen 結束，代碼 $?"
 sync
 
-if [ -e "$home/.reboot" ]; then
-    rm -f "$home/.reboot"
+if [ -e "$state/.reboot" ]; then
+    rm -f "$state/.reboot"
     reboot
     exit 0
 fi
