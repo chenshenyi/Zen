@@ -4,26 +4,56 @@ use super::hits::Hits;
 use super::text::{Align, icon, label};
 use crate::app::{Context, Status};
 use crate::base::geometry::Rect;
-use crate::base::numeric::round;
+use crate::base::numeric::{quotient, round};
 use crate::render::graphics::Canvas;
 use crate::render::icons::Icon;
 use crate::ui::theme::{BAR_HEIGHT, BLACK, GRAY, ICON_SIZE, PADDING, SMALL_SIZE, THICK, TITLE_SIZE, WHITE};
 
 /// 電量在這以下（沒在充電）時狀態列提醒「電量低」
 pub const LOW_BATTERY: u8 = 15;
+/// 電池圖示：本體寬高、右邊正極的寬、外框粗細（像素）
+const BATTERY: (i32, i32) = (46, 26);
+const BATTERY_NUB: i32 = 5;
+const BATTERY_BORDER: i32 = 3;
+/// 狀態列各段之間的空隙
+const STATUS_GAP: i32 = 12;
 
-/// 狀態列的文字：「09:41　80%」，充電中加「+」，電量低時前面加「電量低」
+/// 狀態列的文字：時間「09:41」與電量「80%」（充電中加「+」，電量低時前面加「電量低」）；電量前面另畫電池圖示
 #[must_use]
-pub fn status_text(status: Status) -> String {
-    let mut parts = Vec::new();
-    if let Some((hour, minute)) = status.clock {
-        parts.push(format!("{hour:02}:{minute:02}"));
-    }
-    if let Some(battery) = status.battery {
+pub fn status_text(status: Status) -> (Option<String>, Option<String>) {
+    let clock = status.clock.map(|(hour, minute)| format!("{hour:02}:{minute:02}"));
+    let battery = status.battery.map(|battery| {
         let low = if battery <= LOW_BATTERY && !status.charging { "電量低 " } else { "" };
-        parts.push(format!("{low}{battery}%{}", if status.charging { "+" } else { "" }));
+        format!("{low}{battery}%{}", if status.charging { "+" } else { "" })
+    });
+    (clock, battery)
+}
+
+/// 電池圖示：外框、右邊的正極，裡面依電量（0～100）填滿；在 `area` 裡垂直置中、靠左
+pub fn battery_icon(canvas: &mut Canvas, area: Rect, level: u8, gray: u8) {
+    let (width, height) = BATTERY;
+    let top = area.top + quotient(area.height() - height, 2);
+    let body = Rect::sized(area.left, top, width, height);
+    canvas.fill_rect(body, gray);
+    canvas.fill_rect(body.inset(BATTERY_BORDER), WHITE);
+    let nub_height = quotient(height, 2);
+    canvas.fill_rect(Rect::sized(body.right, top + quotient(height - nub_height, 2), BATTERY_NUB, nub_height), gray);
+    let inner = body.inset(BATTERY_BORDER * 2);
+    let filled = quotient(inner.width() * i32::from(level.min(100)), 100);
+    canvas.fill_rect(inner.split_left(filled).0, gray);
+}
+
+/// 狀態列整段的寬度
+fn status_width(context: &Context, (clock, battery): (&Option<String>, &Option<String>)) -> i32 {
+    let text = |text: &Option<String>| text.as_ref().map_or(0, |text| round(context.font.width(text, SMALL_SIZE)));
+    let mut width = text(clock) + text(battery);
+    if battery.is_some() {
+        width += BATTERY.0 + BATTERY_NUB + STATUS_GAP;
+        if clock.is_some() {
+            width += STATUS_GAP * 2;
+        }
     }
-    parts.join("　")
+    width
 }
 
 /// 上方列；`buttons` 由左到右排在右側
@@ -53,11 +83,19 @@ pub fn top_bar<T: Clone>(
         hits.push(button, target.clone());
         remaining = before;
     }
-    let status = status_text(context.status);
-    if !status.is_empty() {
-        let width = round(context.font.width(&status, SMALL_SIZE));
-        let (before, area) = remaining.split_right(width + PADDING);
-        label(canvas, &context.font, &status, area, (SMALL_SIZE, GRAY, Align::Left));
+    let (clock, battery) = status_text(context.status);
+    let width = status_width(context, (&clock, &battery));
+    if width > 0 {
+        let (before, mut area) = remaining.split_right(width + PADDING);
+        if let Some(clock) = clock {
+            let used = label(canvas, &context.font, &clock, area, (SMALL_SIZE, GRAY, Align::Left));
+            area = area.split_left(used + STATUS_GAP * 2).1;
+        }
+        if let (Some(battery), Some(level)) = (battery, context.status.battery) {
+            battery_icon(canvas, area, level, GRAY);
+            area = area.split_left(BATTERY.0 + BATTERY_NUB + STATUS_GAP).1;
+            label(canvas, &context.font, &battery, area, (SMALL_SIZE, GRAY, Align::Left));
+        }
         remaining = before;
     }
     label(canvas, &context.font, title, remaining.split_right(PADDING).0, (TITLE_SIZE, BLACK, Align::Left));
@@ -100,9 +138,24 @@ mod tests {
     #[test]
     fn status_shows_clock_battery_and_warns_when_low() {
         let status = Status { battery: Some(80), charging: false, clock: Some((9, 5)) };
-        assert_eq!(status_text(status), "09:05　80%");
-        assert_eq!(status_text(Status { battery: Some(12), ..status }), "09:05　電量低 12%");
-        assert_eq!(status_text(Status { battery: Some(12), charging: true, ..status }), "09:05　12%+");
-        assert_eq!(status_text(Status { battery: None, ..status }), "09:05");
+        let text = |shown| {
+            let (clock, battery) = status_text(shown);
+            (clock.unwrap_or_default(), battery.unwrap_or_default())
+        };
+        assert_eq!(text(status), ("09:05".to_owned(), "80%".to_owned()));
+        assert_eq!(text(Status { battery: Some(12), ..status }).1, "電量低 12%");
+        assert_eq!(text(Status { battery: Some(12), charging: true, ..status }).1, "12%+");
+        assert_eq!(text(Status { battery: None, ..status }).1, "");
+    }
+
+    #[test]
+    fn the_battery_icon_fills_with_the_level() {
+        let mut canvas = Canvas::new(80, 40, WHITE);
+        battery_icon(&mut canvas, Rect::sized(0, 0, 80, 40), 50, BLACK);
+        let at = |x: usize| canvas.pixel(x, 20);
+        assert_eq!(at(1), BLACK, "外框");
+        assert_eq!(at(10), BLACK, "左半填滿");
+        assert_eq!(at(38), WHITE, "右半是空的");
+        assert_eq!(at(48), BLACK, "正極");
     }
 }
