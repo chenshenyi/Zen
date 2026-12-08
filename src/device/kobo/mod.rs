@@ -7,19 +7,30 @@ pub mod power;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use display::Display;
 
 use crate::app::{Platform, Refresh, Status};
 use crate::base::geometry::Rect;
+use crate::base::log::warn;
 use crate::base::numeric::signed;
 use crate::data::settings::Light;
+use crate::device::wake;
 use crate::input::Input;
 use crate::render::graphics::Canvas;
 
-/// 醒來後這段時間內的輸入丟掉（喚醒用的電源鍵不要再讓它睡回去）
+/// 醒來後這段時間內的輸入丟掉（喚醒用的電源鍵不要再讓它睡回去），也在這段時間內判斷是不是使用者叫醒的
 const WAKE_QUIET: Duration = Duration::from_millis(1500);
+/// 叫醒用的電源鍵還按著時，最多再等多久放開
+const WAKE_RELEASE: Duration = Duration::from_secs(5);
+/// 寫入休眠前先等驅動準備好
+const SETTLE: Duration = Duration::from_secs(2);
+/// 核心拒絕休眠時，隔多久再試
+const RETRY: Duration = Duration::from_secs(1);
+/// 連續這麼多次沒人叫醒（或核心拒絕）就不再睡回去，留在畫面上
+const ATTEMPTS: u32 = 10;
 
 #[derive(Debug)]
 pub struct Kobo {
@@ -44,6 +55,19 @@ impl Kobo {
         let (sender, inputs) = mpsc::channel();
         input::spawn(&sender, &rotation, (signed(display.width), signed(display.height)));
         Ok(Self { display, rotation, light: Light::default(), inputs })
+    }
+
+    /// 醒來後一小段時間內的輸入都丟掉，回傳其中有沒有使用者叫醒的動作；叫醒的電源鍵還按著就等它放開
+    fn woken_by_user(&self) -> bool {
+        let woke = Instant::now();
+        let (mut by_user, mut holding) = (false, false);
+        loop {
+            let limit = if holding { WAKE_RELEASE } else { WAKE_QUIET };
+            let Some(left) = limit.checked_sub(woke.elapsed()) else { return by_user };
+            let Some(input) = self.next(left) else { return by_user };
+            by_user |= wake::by_user(&input);
+            holding = wake::holds_power(&input, holding);
+        }
     }
 
     /// 等下一個輸入，最多 `timeout`
@@ -85,10 +109,23 @@ impl Platform for Kobo {
     }
 
     fn suspend(&mut self) {
-        power::suspend(self.light);
-        let woke = Instant::now();
-        while woke.elapsed() < WAKE_QUIET {
-            let _dropped: Option<Input> = self.next(WAKE_QUIET.saturating_sub(woke.elapsed()));
+        while self.inputs.try_recv().is_ok() {}
+        power::prepare_suspend(self.light);
+        thread::sleep(SETTLE);
+        for attempt in 1..=ATTEMPTS {
+            let started = Instant::now();
+            if let Err(error) = power::enter_suspend() {
+                warn(&format!("休眠被拒絕（第 {attempt} 次）：{error}"));
+                thread::sleep(RETRY);
+                continue;
+            }
+            let slept = started.elapsed().as_secs_f32();
+            if self.woken_by_user() {
+                warn(&format!("醒來：睡了 {slept:.1} 秒，使用者叫醒"));
+                break;
+            }
+            warn(&format!("醒來：睡了 {slept:.1} 秒，沒有按鍵或觸控，再睡一次（第 {attempt} 次）"));
         }
+        power::finish_suspend(self.light);
     }
 }

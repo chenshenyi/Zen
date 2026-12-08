@@ -9,7 +9,10 @@ use crate::render::graphics::Canvas;
 use crate::render::icons::Icon;
 use crate::ui::theme::{BAR_HEIGHT, BLACK, GRAY, ICON_SIZE, PADDING, SMALL_SIZE, THICK, TITLE_SIZE, WHITE};
 
-/// 狀態列的文字：「09:41　80%」，充電中加「+」
+/// 電量在這以下（沒在充電）時狀態列提醒「電量低」
+pub const LOW_BATTERY: u8 = 15;
+
+/// 狀態列的文字：「09:41　80%」，充電中加「+」，電量低時前面加「電量低」
 #[must_use]
 pub fn status_text(status: Status) -> String {
     let mut parts = Vec::new();
@@ -17,7 +20,8 @@ pub fn status_text(status: Status) -> String {
         parts.push(format!("{hour:02}:{minute:02}"));
     }
     if let Some(battery) = status.battery {
-        parts.push(format!("{battery}%{}", if status.charging { "+" } else { "" }));
+        let low = if battery <= LOW_BATTERY && !status.charging { "電量低 " } else { "" };
+        parts.push(format!("{low}{battery}%{}", if status.charging { "+" } else { "" }));
     }
     parts.join("　")
 }
@@ -87,4 +91,18 @@ pub fn pager<T: Clone>(
         remaining = before;
     }
     label(canvas, &context.font, info, remaining, (SMALL_SIZE, GRAY, Align::Left));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_shows_clock_battery_and_warns_when_low() {
+        let status = Status { battery: Some(80), charging: false, clock: Some((9, 5)) };
+        assert_eq!(status_text(status), "09:05　80%");
+        assert_eq!(status_text(Status { battery: Some(12), ..status }), "09:05　電量低 12%");
+        assert_eq!(status_text(Status { battery: Some(12), charging: true, ..status }), "09:05　12%+");
+        assert_eq!(status_text(Status { battery: None, ..status }), "09:05");
+    }
 }

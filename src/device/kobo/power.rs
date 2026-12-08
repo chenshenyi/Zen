@@ -1,9 +1,10 @@
 //! 前光、電池、時鐘與休眠：都是 sysfs 檔案或 C 函式庫，見 `docs/hardware.md`。
 
+use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use std::{fs, mem, ptr};
+use std::sync::OnceLock;
+use std::time::{SystemTime, UNIX_EPOCH};
+use std::{fs, io, mem, ptr};
 
 use crate::app::Status;
 use crate::base::log::warn;
@@ -11,8 +12,7 @@ use crate::data::settings::Light;
 
 const BRIGHTNESS: &str = "/sys/class/backlight/mxc_msp430.0/brightness";
 const WARMTH: &str = "/sys/class/leds/aw99703-bl_FL1/color";
-const CAPACITY: &str = "/sys/class/power_supply/bd71827_bat/capacity";
-const BATTERY_STATUS: &str = "/sys/class/power_supply/bd71827_bat/status";
+const POWER_SUPPLY: &str = "/sys/class/power_supply";
 const STATE_EXTENDED: &str = "/sys/power/state-extended";
 const STATE: &str = "/sys/power/state";
 
@@ -47,22 +47,54 @@ fn clock() -> Option<(u8, u8)> {
     Some((u8::try_from(local.tm_hour).ok()?, u8::try_from(local.tm_min).ok()?))
 }
 
+/// 電池的 sysfs 資料夾：`/sys/class/power_supply/` 底下 `type` 是 `Battery`、有 `capacity` 的那個（第一次用時找、記下來）
+fn battery() -> Option<&'static Path> {
+    static BATTERY: OnceLock<Option<PathBuf>> = OnceLock::new();
+    BATTERY
+        .get_or_init(|| {
+            let mut folders: Vec<PathBuf> = fs::read_dir(POWER_SUPPLY)
+                .map_or_default(|entries| entries.filter_map(|entry| entry.ok().map(|entry| entry.path())).collect());
+            folders.sort();
+            let found = folders.into_iter().find(|folder| {
+                fs::read_to_string(folder.join("type")).is_ok_and(|kind| kind.trim() == "Battery")
+                    && folder.join("capacity").exists()
+            });
+            match &found {
+                Some(folder) => warn(&format!("電池：{}", folder.display())),
+                None => warn(&format!("{POWER_SUPPLY} 底下找不到電池，不顯示電量")),
+            }
+            found
+        })
+        .as_deref()
+}
+
 #[must_use]
 pub fn status() -> Status {
-    let battery = fs::read_to_string(CAPACITY).ok().and_then(|text| text.trim().parse().ok());
-    let charging = fs::read_to_string(BATTERY_STATUS).is_ok_and(|text| text.trim() == "Charging");
+    let read = |name: &str| battery().and_then(|folder| fs::read_to_string(folder.join(name)).ok());
+    let battery = read("capacity").and_then(|text| text.trim().parse().ok());
+    let charging = read("status").is_some_and(|text| text.trim() == "Charging");
     Status { battery, charging, clock: clock() }
 }
 
-/// 休眠，喚醒後返回；前光先關、醒來後照原設定打開
-pub fn suspend(light: Light) {
+/// 準備休眠：關前光、告訴驅動要進入休眠、把檔案寫回儲存空間
+pub fn prepare_suspend(light: Light) {
     set_light(Light { on: false, ..light });
     write(STATE_EXTENDED, "1");
-    thread::sleep(Duration::from_secs(2));
+}
+
+/// 進入休眠，醒來後才返回；核心拒絕（例如剛好有喚醒事件）時回傳錯誤
+///
+/// # Errors
+/// 寫 `/sys/power/state` 失敗
+pub fn enter_suspend() -> io::Result<()> {
     if let Err(error) = Command::new("sync").status() {
         warn(&format!("sync 失敗：{error}"));
     }
-    write(STATE, "mem");
+    fs::write(STATE, "mem")
+}
+
+/// 醒來之後：告訴驅動休眠結束、前光照原設定打開
+pub fn finish_suspend(light: Light) {
     write(STATE_EXTENDED, "0");
     set_light(light);
 }

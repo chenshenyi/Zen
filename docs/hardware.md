@@ -71,7 +71,9 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
 
 ## 電池
 
-- `/sys/class/power_supply/bd71827_bat/capacity`（0～100）與 `status`（`Charging`、`Discharging`、`Full`…）。
+- 在 `/sys/class/power_supply/` 底下找 `type` 是 `Battery`、有 `capacity` 的資料夾（名稱依機型不同，不寫死）；
+  `capacity` 是 0～100，`status` 是 `Charging`、`Discharging`、`Full`…。找到的資料夾寫進記錄檔。
+- 電量 15% 以下且沒在充電時，狀態列顯示「電量低」。
 
 ## 啟動、退出與休眠
 
@@ -87,5 +89,8 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
   `/usr/local/Kobo/nickel -platform kobo -skipFontLoad`，再 `udevadm trigger`。開機動畫是 `/etc/init.d/on-animator.sh`。
 - 休眠：寫 `1` 到 `/sys/power/state-extended`，等 2 秒、`sync`，寫 `mem` 到 `/sys/power/state`（醒來後才返回），
   再寫 `0` 到 `/sys/power/state-extended`。
+- 寫 `mem` 可能被核心拒絕（剛好有喚醒事件），隔 1 秒再試。Kobo 也會沒有按鍵就醒來：醒來後 1.5 秒內
+  沒有按下任何鍵、碰螢幕或打開皮套，就當成不是使用者叫醒的，再睡回去；連續 10 次就留在畫面上。
+  叫醒用的電源鍵還按著時等它放開（最多 5 秒），放開不會又讓它睡回去。每次醒來睡了幾秒、為什麼醒都寫進記錄檔。
 - 離開：電源鍵按住 3 秒以上再放開（不靠觸控）。整台沒反應時按住電源鍵約 20 秒會強制關機，開機後回到 Nickel。
 - 時區：時鐘用 `/etc/localtime`（尚未在實機確認是否等於 Nickel 裡設定的時區）。
