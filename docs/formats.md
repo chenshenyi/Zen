@@ -7,9 +7,9 @@
 | 資料夾 | Kobo 上的位置 | 內容 |
 |---|---|---|
 | 設定 `$XDG_CONFIG_HOME/zen/` | `/mnt/onboard/.config/zen/` | `settings.toml` |
-| 資料 `$XDG_DATA_HOME/zen/` | `/mnt/onboard/.local/share/zen/` | `books/`（書檔）、`library.json`（書目）、`progress/`、`ink/` |
+| 資料 `$XDG_DATA_HOME/zen/` | `/mnt/onboard/.local/share/zen/` | `books/`（書檔）、`library.json`（書目）、`progress/`、`ink/`、`screensaver/` |
 | 快取 `$XDG_CACHE_HOME/zen/` | `/mnt/onboard/.cache/zen/` | `scan.json`（找書的快取，可以整個刪掉） |
-| 狀態 `$XDG_STATE_HOME/zen/` | `/mnt/onboard/.local/state/zen/` | `zen.log`、`zen.log.old`、`.reboot` |
+| 狀態 `$XDG_STATE_HOME/zen/` | `/mnt/onboard/.local/state/zen/` | `zen.log`、`zen.log.old`、`.reboot`、`.usb` |
 
 程式本身（`zen`、`zen.sh`、`fonts/`）在 `/mnt/onboard/.adds/zen/`（NickelMenu 的慣例）。
 舊版放在 `.adds/zen/` 的 `settings.toml`、`progress/`、`ink/` 第一次啟動時搬到上面的位置（新位置已經有的不覆蓋），
@@ -23,11 +23,13 @@ Zen 寫檔一律經 `base::storage::write_atomically`：同一個資料夾寫暫
 | `books/` | Zen Management（或手動複製） | EPUB、PDF；可以有子資料夾，以「.」開頭的略過 |
 | `library.json` | Zen Management；Zen 只讀 | 自訂欄位的定義與每本書的值（下面） |
 | `settings.toml` | Zen 與 Zen Management | 設定（下表）；USB 連線時 Zen 沒在跑，兩邊不會同時寫 |
+| `screensaver/` | Zen Management（或手動複製）；Zen 只讀 | 螢幕保護圖：PNG、JPEG（以「.」開頭的略過）。休眠時依時間挑一張、等比例放進整個畫面；沒有圖時畫「Zen 休眠中」 |
 | `progress/<識別碼>.json` | Zen | 每本書的閱讀進度與書籤 |
 | `ink/<識別碼>.json` | Zen | 每本 PDF 的筆跡 |
 | `scan.json` | Zen | 書檔的路徑、大小、修改時間與識別碼，沒變的檔不重算識別碼 |
 | `zen.log` | `zen.sh` | 這次執行的紀錄；上一次的改名成 `zen.log.old` |
 | `.reboot` | Zen | Zen 結束時要重新開機才會有；`zen.sh` 看到後刪掉並重新開機 |
+| `.usb` | Zen | Zen 結束時要連線到電腦才會有；`zen.sh` 看到後刪掉、分享儲存空間，再開 Zen |
 
 ## 書的識別碼
 

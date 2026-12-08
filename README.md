@@ -7,7 +7,7 @@ Kobo Sage 專用的電子書閱讀器。從 Kobo 的 NickelMenu 啟動，取代�
   Zen 依任一欄位排序、篩選，顯示閱讀進度。
 - EPUB：自己的排版引擎，繁體中文優先（標點禁則、段首縮排）；可調字級，有目錄與書籤。
 - PDF：純 Rust 的 [hayro](https://github.com/LaurenzV/hayro) 轉點陣，預先準備下一頁，PDF 的大綱當作目錄；可用 Kobo Stylus 在頁面上畫線、按著橡皮擦鍵擦掉整筆。
-- 前光亮度與色溫、螢幕旋轉、休眠、重新開機、連線到電腦、回到 Kobo 原廠介面。
+- 前光亮度與色溫、螢幕旋轉、休眠（可放自己的螢幕保護圖）、重新開機、連線到電腦、回到 Kobo 原廠介面。
 
 整個程式是純 Rust、靜態連結的單一執行檔，Kobo 上不需要任何額外的函式庫。
 
@@ -42,6 +42,7 @@ mise run kobo
   連電源鍵都沒反應時，按住電源鍵約 20 秒強制關機，再開機就是原本的 Kobo（Zen 不會自動啟動）。
 - 書放在 Kobo 的 `.local/share/zen/books/`，書目（各書的欄位）是同一層的 `library.json`；平常用 Zen Management 匯入與編輯。
   直接把 EPUB、PDF 複製進 `books/` 也可以，沒有書目的書用檔名顯示。
+- 螢幕保護圖放在 `.local/share/zen/screensaver/`（PNG、JPEG），平常用 Zen Management 的「螢幕保護」頁加入與移除；每次休眠挑一張。
 - 行高、留白、筆的粗細、多久全畫面重刷一次在 `.config/zen/settings.toml`（`docs/formats.md`）。
 
 ## 已知限制

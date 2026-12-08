@@ -46,6 +46,12 @@ impl Paths {
         }
     }
 
+    /// 螢幕保護圖（Zen Management 放的 PNG、JPEG）：`<資料>/screensaver/`
+    #[must_use]
+    pub fn screensaver(&self) -> PathBuf {
+        self.data.join("screensaver")
+    }
+
     /// 全部放在 `root` 底下（模擬器與測試）
     #[must_use]
     pub fn under(root: &Path) -> Self {
