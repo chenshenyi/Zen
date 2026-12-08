@@ -4,6 +4,7 @@
 pub mod app;
 pub mod base;
 pub mod data;
+pub mod device;
 pub mod document;
 pub mod input;
 pub mod render;

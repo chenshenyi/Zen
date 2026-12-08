@@ -1,0 +1,315 @@
+//! 輸入事件的解碼（不碰硬體，Mac 上也能測）：Linux `input_event` 的位元組、觸控面板座標轉螢幕座標、
+//! multi-touch protocol B 的觸點追蹤、筆的短暫斷線接回、按鍵代碼。格式見 `docs/hardware.md`。
+
+use crate::base::geometry::Point;
+use crate::base::numeric::f32_from_i32;
+use crate::input::{Button, Input, Phase, Seconds};
+
+pub const EV_SYN: u16 = 0x00;
+pub const EV_KEY: u16 = 0x01;
+pub const EV_ABS: u16 = 0x03;
+const SYN_REPORT: u16 = 0;
+const ABS_MT_SLOT: u16 = 0x2f;
+const ABS_MT_POSITION_X: u16 = 0x35;
+const ABS_MT_POSITION_Y: u16 = 0x36;
+const ABS_MT_TOOL_TYPE: u16 = 0x37;
+const ABS_MT_TRACKING_ID: u16 = 0x39;
+const ABS_MT_PRESSURE: u16 = 0x3a;
+const TOOL_PEN: i32 = 1;
+const SLOTS: usize = 10;
+/// 筆離開後這麼短的時間內、這麼近的地方又碰到，當成同一筆畫
+const PEN_REJOIN_TIME: Seconds = 0.1;
+const PEN_REJOIN_DISTANCE: i64 = 36;
+/// 壓力的滿值（面板回報的範圍，只用來換成 0～1）
+const PRESSURE_MAX: f32 = 4096.0;
+/// `struct input_event` 在 32 位元 ARM 上的大小
+pub const EVENT_SIZE: usize = 16;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RawEvent {
+    pub time: Seconds,
+    pub kind: u16,
+    pub code: u16,
+    pub value: i32,
+}
+
+/// 解一筆 `input_event`：秒（i32）、微秒（i32）、type（u16）、code（u16）、value（i32），小端序
+#[must_use]
+pub fn parse(bytes: &[u8; EVENT_SIZE]) -> RawEvent {
+    let [s0, s1, s2, s3, u0, u1, u2, u3, t0, t1, c0, c1, v0, v1, v2, v3] = *bytes;
+    let seconds = i32::from_le_bytes([s0, s1, s2, s3]);
+    let micros = i32::from_le_bytes([u0, u1, u2, u3]);
+    RawEvent {
+        time: f64::from(seconds) + f64::from(micros) / 1_000_000.0,
+        kind: u16::from_le_bytes([t0, t1]),
+        code: u16::from_le_bytes([c0, c1]),
+        value: i32::from_le_bytes([v0, v1, v2, v3]),
+    }
+}
+
+/// 面板座標轉螢幕座標；`rotation` 是驅動的旋轉值（直式是 1），寬高是目前方向的
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Transform {
+    pub rotation: u8,
+    pub width: i32,
+    pub height: i32,
+}
+
+impl Transform {
+    #[must_use]
+    pub const fn apply(self, raw_x: i32, raw_y: i32) -> Point {
+        let (mut x, mut y) = if self.rotation % 2 == 1 { (raw_y, raw_x) } else { (raw_x, raw_y) };
+        if self.rotation == 0 || self.rotation == 1 {
+            x = self.width - 1 - x;
+        }
+        if self.rotation == 0 || self.rotation == 3 {
+            y = self.height - 1 - y;
+        }
+        Point::new(x, y)
+    }
+}
+
+/// 這一組報告裡觸點的變化
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Change {
+    #[default]
+    None,
+    Started,
+    Moved,
+    Lifted,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Slot {
+    id: i32,
+    x: i32,
+    y: i32,
+    tool: i32,
+    pressure: i32,
+    active: bool,
+    change: Change,
+}
+
+/// 追蹤觸點；每收到一組（`SYN_REPORT`）就產生手指或筆的事件
+#[derive(Debug, Clone)]
+pub struct Touches {
+    slots: [Slot; SLOTS],
+    current: usize,
+    /// 筆剛離開：先不送「抬起」，等看看會不會馬上接回
+    pending_pen_up: Option<(Point, Seconds)>,
+}
+
+impl Default for Touches {
+    fn default() -> Self {
+        Self { slots: [Slot::default(); SLOTS], current: 0, pending_pen_up: None }
+    }
+}
+
+impl Touches {
+    /// 送進一筆觸控裝置的事件
+    pub fn feed(&mut self, event: RawEvent, transform: Transform, output: &mut Vec<Input>) {
+        match (event.kind, event.code) {
+            (EV_ABS, ABS_MT_SLOT) => self.current = usize::try_from(event.value).unwrap_or(0).min(SLOTS - 1),
+            (EV_ABS, code) => self.absolute(code, event.value),
+            (EV_SYN, SYN_REPORT) => self.report(event.time, transform, output),
+            (EV_KEY, _) => {
+                if let Some(input) = key(event, false) {
+                    output.push(input);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn absolute(&mut self, code: u16, value: i32) {
+        let Some(slot) = self.slots.get_mut(self.current) else { return };
+        match code {
+            ABS_MT_TRACKING_ID if value < 0 => {
+                if slot.active {
+                    slot.change = Change::Lifted;
+                }
+            }
+            ABS_MT_TRACKING_ID => *slot = Slot { id: value, active: true, change: Change::Started, ..*slot },
+            ABS_MT_POSITION_X | ABS_MT_POSITION_Y => {
+                if code == ABS_MT_POSITION_X {
+                    slot.x = value;
+                } else {
+                    slot.y = value;
+                }
+                if slot.change == Change::None {
+                    slot.change = Change::Moved;
+                }
+            }
+            ABS_MT_TOOL_TYPE => slot.tool = value,
+            ABS_MT_PRESSURE => slot.pressure = value,
+            _ => {}
+        }
+    }
+
+    /// 時間到了還沒接回的筆，送出「抬起」
+    pub fn flush(&mut self, now: Seconds, output: &mut Vec<Input>) {
+        if let Some((point, time)) = self.pending_pen_up
+            && now - time > PEN_REJOIN_TIME
+        {
+            self.pending_pen_up = None;
+            output.push(Input::Pen { phase: Phase::Up, point, pressure: 0.0, time });
+        }
+    }
+
+    fn report(&mut self, time: Seconds, transform: Transform, output: &mut Vec<Input>) {
+        self.flush(time, output);
+        for slot in &mut self.slots {
+            let point = transform.apply(slot.x, slot.y);
+            let pen = slot.tool == TOOL_PEN;
+            let pressure = (f32_from_i32(slot.pressure) / PRESSURE_MAX).clamp(0.0, 1.0);
+            let phase = match slot.change {
+                Change::Lifted => Some(Phase::Up),
+                Change::Started => Some(Phase::Down),
+                Change::Moved if slot.active => Some(Phase::Move),
+                Change::Moved | Change::None => None,
+            };
+            if let Some(phase) = phase {
+                if pen {
+                    emit_pen(&mut self.pending_pen_up, phase, point, pressure, time, output);
+                } else {
+                    output.push(Input::Touch { id: slot.id, phase, point, time });
+                }
+            }
+            if slot.change == Change::Lifted {
+                slot.active = false;
+            }
+            slot.change = Change::None;
+        }
+    }
+}
+
+fn emit_pen(
+    pending: &mut Option<(Point, Seconds)>,
+    phase: Phase,
+    point: Point,
+    pressure: f32,
+    time: Seconds,
+    output: &mut Vec<Input>,
+) {
+    match phase {
+        Phase::Up => *pending = Some((point, time)),
+        Phase::Down => {
+            let rejoin = pending.take().filter(|(last, at)| {
+                time - at <= PEN_REJOIN_TIME
+                    && last.distance_squared(point) <= PEN_REJOIN_DISTANCE * PEN_REJOIN_DISTANCE
+            });
+            if let Some((last, at)) = pending.take() {
+                output.push(Input::Pen { phase: Phase::Up, point: last, pressure: 0.0, time: at });
+            }
+            let joined = if rejoin.is_some() { Phase::Move } else { Phase::Down };
+            output.push(Input::Pen { phase: joined, point, pressure, time });
+        }
+        Phase::Move => output.push(Input::Pen { phase, point, pressure, time }),
+    }
+}
+
+/// 按鍵事件；`landscape_flip` 時兩顆翻頁鍵對調（橫拿時跟著手的方向）
+#[must_use]
+pub const fn key(event: RawEvent, landscape_flip: bool) -> Option<Input> {
+    if event.kind != EV_KEY || event.value == 2 {
+        return None;
+    }
+    let button = match (event.code, landscape_flip) {
+        (193, false) | (194, true) => Button::Backward,
+        (194, false) | (193, true) => Button::Forward,
+        (116, _) => Button::Power,
+        (59 | 35, _) => Button::Cover,
+        (331, _) => Button::Eraser,
+        _ => return None,
+    };
+    Some(Input::Button { button, pressed: event.value == 1, time: event.time })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PORTRAIT: Transform = Transform { rotation: 1, width: 1440, height: 1920 };
+
+    fn event(kind: u16, code: u16, value: i32, time: Seconds) -> RawEvent {
+        RawEvent { time, kind, code, value }
+    }
+
+    fn contact(touches: &mut Touches, id: i32, (x, y): (i32, i32), tool: i32, time: Seconds) -> Vec<Input> {
+        let mut output = Vec::new();
+        for raw in [
+            event(EV_ABS, ABS_MT_SLOT, 0, time),
+            event(EV_ABS, ABS_MT_TRACKING_ID, id, time),
+            event(EV_ABS, ABS_MT_TOOL_TYPE, tool, time),
+            event(EV_ABS, ABS_MT_POSITION_X, x, time),
+            event(EV_ABS, ABS_MT_POSITION_Y, y, time),
+            event(EV_SYN, SYN_REPORT, 0, time),
+        ] {
+            touches.feed(raw, PORTRAIT, &mut output);
+        }
+        output
+    }
+
+    fn lift(touches: &mut Touches, time: Seconds) -> Vec<Input> {
+        let mut output = Vec::new();
+        touches.feed(event(EV_ABS, ABS_MT_TRACKING_ID, -1, time), PORTRAIT, &mut output);
+        touches.feed(event(EV_SYN, SYN_REPORT, 0, time), PORTRAIT, &mut output);
+        output
+    }
+
+    #[test]
+    fn raw_bytes_decode_little_endian() {
+        let mut bytes = [0; EVENT_SIZE];
+        bytes[..4].copy_from_slice(&5_i32.to_le_bytes());
+        bytes[4..8].copy_from_slice(&250_000_i32.to_le_bytes());
+        bytes[8..10].copy_from_slice(&EV_KEY.to_le_bytes());
+        bytes[10..12].copy_from_slice(&194_u16.to_le_bytes());
+        bytes[12..].copy_from_slice(&1_i32.to_le_bytes());
+        assert_eq!(parse(&bytes), RawEvent { time: 5.25, kind: EV_KEY, code: 194, value: 1 });
+    }
+
+    #[test]
+    fn portrait_swaps_axes_and_mirrors_x() {
+        assert_eq!(PORTRAIT.apply(100, 200), Point::new(1440 - 1 - 200, 100));
+        let upside_down = Transform { rotation: 3, width: 1440, height: 1920 };
+        assert_eq!(upside_down.apply(100, 200), Point::new(200, 1920 - 1 - 100));
+    }
+
+    #[test]
+    fn a_finger_goes_down_moves_and_lifts() {
+        let mut touches = Touches::default();
+        let down = contact(&mut touches, 7, (300, 400), 0, 1.0);
+        assert!(matches!(down[..], [Input::Touch { id: 7, phase: Phase::Down, .. }]), "{down:?}");
+        let mut moved = Vec::new();
+        touches.feed(event(EV_ABS, ABS_MT_POSITION_X, 320, 1.1), PORTRAIT, &mut moved);
+        touches.feed(event(EV_SYN, SYN_REPORT, 0, 1.1), PORTRAIT, &mut moved);
+        assert!(
+            matches!(moved[..], [Input::Touch { phase: Phase::Move, point, .. }] if point == PORTRAIT.apply(320, 400))
+        );
+        assert!(matches!(lift(&mut touches, 1.2)[..], [Input::Touch { phase: Phase::Up, .. }]));
+    }
+
+    #[test]
+    fn a_pen_that_drops_out_briefly_continues_the_same_stroke() {
+        let mut touches = Touches::default();
+        contact(&mut touches, 1, (500, 500), TOOL_PEN, 2.0);
+        assert_eq!(lift(&mut touches, 2.01), [], "先不送抬起");
+        let again = contact(&mut touches, 2, (505, 503), TOOL_PEN, 2.05);
+        assert!(matches!(again[..], [Input::Pen { phase: Phase::Move, .. }]), "接回同一筆：{again:?}");
+        lift(&mut touches, 2.1);
+        let mut flushed = Vec::new();
+        touches.flush(2.5, &mut flushed);
+        assert!(matches!(flushed[..], [Input::Pen { phase: Phase::Up, .. }]), "{flushed:?}");
+        let far = contact(&mut touches, 3, (900, 900), TOOL_PEN, 2.6);
+        assert!(matches!(far[..], [Input::Pen { phase: Phase::Down, .. }]));
+    }
+
+    #[test]
+    fn keys_map_to_buttons_and_repeats_are_ignored() {
+        let press = |code, value| key(event(EV_KEY, code, value, 0.0), false);
+        assert!(matches!(press(194, 1), Some(Input::Button { button: Button::Forward, pressed: true, .. })));
+        assert!(matches!(press(116, 0), Some(Input::Button { button: Button::Power, pressed: false, .. })));
+        assert_eq!(press(194, 2), None);
+        assert!(matches!(key(event(EV_KEY, 194, 1, 0.0), true), Some(Input::Button { button: Button::Backward, .. })));
+    }
+}
