@@ -530,6 +530,7 @@ version = "0.1.0"
 dependencies = [
  "harfrust",
  "kurbo",
+ "miniz_oxide 0.8.9",
  "png",
  "serde",
  "serde_json",

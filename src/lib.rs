@@ -4,6 +4,7 @@
 pub mod app;
 pub mod base;
 pub mod data;
+pub mod document;
 pub mod input;
 pub mod render;
 pub mod sim;
