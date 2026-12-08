@@ -41,6 +41,9 @@ pub struct EpubDocument {
     total: usize,
 }
 
+/// 離章頭或章尾幾頁內，先排好相鄰的章
+const PREPARE_WITHIN: usize = 2;
+
 const fn typography(context: &Context) -> Typography {
     Typography { size: context.settings.font_size, line_height: context.settings.line_height }
 }
@@ -147,6 +150,19 @@ impl Document for EpubDocument {
         self.layouts.insert(self.chapter, pages);
     }
 
+    /// 快到章尾時先排好下一章、在章首時先排好上一章；離目前超過一章的排版丟掉，記憶體不隨讀過的章數增加
+    fn prepare(&mut self, frame: Rect, context: &Context) {
+        let current = self.chapter;
+        self.layouts.retain(|chapter, _| chapter.abs_diff(current) <= 1);
+        self.contents.retain(|chapter, _| chapter.abs_diff(current) <= 1);
+        if self.page + PREPARE_WITHIN >= self.page_count && current + 1 < self.epub.chapters.len() {
+            let _next: &[Page] = self.pages(current + 1, frame, context);
+        }
+        if self.page < PREPARE_WITHIN && current > 0 {
+            let _previous: &[Page] = self.pages(current - 1, frame, context);
+        }
+    }
+
     fn turn(&mut self, forward: bool, frame: Rect, context: &Context) -> bool {
         self.settle(frame, context);
         if forward {
@@ -226,5 +242,37 @@ impl Document for EpubDocument {
         let Some(chapter) = self.epub.chapter_of(&target.path) else { return };
         let offset = target.anchor.and_then(|anchor| self.content(chapter).anchors.get(&anchor).copied()).unwrap_or(0);
         self.go_to(Position::Text { chapter: u32::try_from(chapter).unwrap_or(0), offset }, frame, context);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use crate::data::settings::Settings;
+    use crate::document::epub::sample;
+    use crate::document::zip::Archive;
+    use crate::render::text::Font;
+
+    #[test]
+    fn neighbouring_chapters_are_laid_out_ahead_and_far_ones_dropped() {
+        let folder = tempfile::tempdir().unwrap();
+        Settings { library: folder.path().to_path_buf(), ..Settings::default() }.save(folder.path()).unwrap();
+        let font = Font::load(Path::new("assets/fonts/Iansui-Regular.ttf")).unwrap();
+        let context = Context::load(folder.path().to_path_buf(), font, 0);
+        let chapters = [("一.xhtml", "<p>甲</p>"), ("二.xhtml", "<p>乙</p>"), ("三.xhtml", "<p>丙</p>")];
+        let epub = Epub::from_archive(Archive::from_bytes(sample("書", &chapters)).unwrap()).unwrap();
+        let mut document = EpubDocument::new(epub);
+        let frame = Rect::new(80, 80, 1360, 1800);
+        document.go_to(Position::Text { chapter: 0, offset: 0 }, frame, &context);
+        assert!(!document.layouts.contains_key(&1));
+        document.prepare(frame, &context);
+        assert!(document.layouts.contains_key(&1), "一頁的章：下一章先排好");
+        document.go_to(Position::Text { chapter: 2, offset: 0 }, frame, &context);
+        document.prepare(frame, &context);
+        let mut kept: Vec<usize> = document.layouts.keys().copied().collect();
+        kept.sort_unstable();
+        assert_eq!(kept, [1, 2], "第一章離太遠，丟掉");
     }
 }

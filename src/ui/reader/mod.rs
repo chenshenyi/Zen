@@ -185,6 +185,11 @@ impl Reader {
 }
 
 impl Screen for Reader {
+    fn idle(&mut self, context: &Context) {
+        let frame = self.frame(context);
+        self.document.prepare(frame, context);
+    }
+
     fn draw(&mut self, canvas: &mut Canvas, context: &Context) {
         self.screen = canvas.rect();
         self.hits.clear();

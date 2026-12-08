@@ -76,6 +76,9 @@ pub trait Screen: fmt::Debug {
         Vec::new()
     }
 
+    /// 畫面送到螢幕之後的空檔：預先準備接下來可能要用的東西
+    fn idle(&mut self, _context: &Context) {}
+
     /// 疊在前一個畫面上（選單、對話框）：前一個畫面照畫
     fn is_overlay(&self) -> bool {
         false

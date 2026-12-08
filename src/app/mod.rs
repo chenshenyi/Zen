@@ -217,6 +217,10 @@ impl<P: Platform> App<P> {
             } else {
                 self.shown = self.canvas.clone();
             }
+            // 螢幕更新要上百毫秒，這段空檔讓最上層準備下一步（例如下一章的排版）
+            if let Some(top) = self.stack.last_mut() {
+                top.idle(&self.context);
+            }
         }
     }
 }
