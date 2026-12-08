@@ -48,6 +48,7 @@ mod tests {
     use super::*;
     use crate::document::epub::Epub;
     use crate::document::pdf::PdfFile;
+    use crate::document::pdf::outline::outline;
     use crate::document::zip::Archive;
 
     #[test]
@@ -60,6 +61,9 @@ mod tests {
         assert_eq!(epub.chapters.len(), 3);
         let notes = folder.path().join("講義").join("統計學入門.pdf");
         let file = PdfFile::open(&notes, Path::new("assets/fonts/Iansui-Regular.ttf")).unwrap();
-        assert_eq!(file.document().unwrap().pages().len(), 4);
+        let pdf = file.document().unwrap();
+        assert_eq!(pdf.pages().len(), 4);
+        let outline = outline(&pdf);
+        assert_eq!((outline.len(), outline[3].page, outline[3].title.as_str()), (4, 3, "第四講　抽樣與估計"));
     }
 }

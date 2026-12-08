@@ -22,5 +22,10 @@ shot pdf
 draw 300 900 500 950 700 900 900 1000
 draw 300 1100 1100 1100
 shot pdf-ink
+tap 700 1000     # 叫出上方列
+tap 1110 66      # 目錄（PDF 的大綱）
+shot pdf-contents
+tap 400 430      # 第三講
+shot pdf-lecture-3
 press power      # 休眠再喚醒
 shot-asleep sleep

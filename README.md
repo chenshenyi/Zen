@@ -4,7 +4,7 @@ Kobo Sage 專用的電子書閱讀器。從 Kobo 的 NickelMenu 啟動，取代�
 
 - 書庫：列出 Kobo 上的 EPUB 與 PDF，依最近閱讀、書名、作者或加入時間排序，顯示閱讀進度。
 - EPUB：自己的排版引擎，繁體中文優先（標點禁則、段首縮排）；可調字級，有目錄與書籤。
-- PDF：純 Rust 的 [hayro](https://github.com/LaurenzV/hayro) 轉點陣，預先準備下一頁；可用 Kobo Stylus 在頁面上畫線、按著橡皮擦鍵擦掉整筆。
+- PDF：純 Rust 的 [hayro](https://github.com/LaurenzV/hayro) 轉點陣，預先準備下一頁，PDF 的大綱當作目錄；可用 Kobo Stylus 在頁面上畫線、按著橡皮擦鍵擦掉整筆。
 - 前光亮度與色溫、螢幕旋轉、休眠、重新開機、回到 Kobo 原廠介面。
 
 整個程式是純 Rust、靜態連結的單一執行檔，Kobo 上不需要任何額外的函式庫。

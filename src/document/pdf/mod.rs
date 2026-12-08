@@ -1,6 +1,8 @@
 //! PDF：用 hayro（純 Rust）把一頁畫成灰階畫布，等比例放進指定大小。
 //! 沒內嵌字型的中日文用閱讀器自己的字型代替；檔案內容以 `Arc` 共用，背景執行緒可以另外開一份來預先畫下一頁。
 
+pub mod outline;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -117,6 +119,12 @@ pub fn sample(pages: usize) -> Vec<u8> {
         objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents {} 0 R >>", 4 + page * 2));
         objects.push(format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()));
     }
+    assemble(&objects)
+}
+
+/// 把物件（依序是 1 0 obj、2 0 obj…）組成 PDF；第一個是 catalog。給測試與模擬器的合成書用
+#[must_use]
+pub fn assemble(objects: &[String]) -> Vec<u8> {
     let mut output = b"%PDF-1.4\n".to_vec();
     let mut offsets = Vec::new();
     for (number, body) in objects.iter().enumerate() {

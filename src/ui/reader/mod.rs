@@ -24,6 +24,7 @@ use crate::input::gesture::{Direction, Gesture};
 use crate::render::graphics::Canvas;
 use crate::render::icons::Icon;
 use crate::ui::overlays::menu::{Menu, MenuItem};
+use crate::ui::overlays::notice::Notice;
 use crate::ui::theme::{BAR_HEIGHT, GRAY, SMALL_SIZE};
 use crate::ui::widgets::bar::top_bar;
 use crate::ui::widgets::hits::Hits;
@@ -249,7 +250,11 @@ impl Screen for Reader {
         let frame = self.frame(context);
         match action {
             Action::ShowContents => {
-                vec![Command::Push(Box::new(Contents::new(self.document.contents(), self.document.current_entry())))]
+                let entries = self.document.contents();
+                if entries.is_empty() {
+                    return vec![Command::Push(Box::new(Notice::new("沒有目錄", "這本書沒有目錄或大綱。")))];
+                }
+                vec![Command::Push(Box::new(Contents::new(entries, self.document.current_entry())))]
             }
             Action::GoToEntry(entry) => {
                 self.document.go_to_entry(entry, frame, context);

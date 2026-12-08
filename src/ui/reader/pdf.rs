@@ -16,6 +16,7 @@ use crate::base::numeric::{f32_from_i32, f32_from_usize, multiply_add, quotient,
 use crate::data::ink::{Ink, Stroke};
 use crate::data::library::Position;
 use crate::document::pdf::PdfFile;
+use crate::document::pdf::outline::{OutlineEntry, outline};
 use crate::input::Phase;
 use crate::render::graphics::Canvas;
 use crate::render::graphics::stroke::segment;
@@ -41,6 +42,8 @@ pub struct PdfDocument {
     placed: Rect,
     ink: Ink,
     stroke: Option<(Stroke, Point)>,
+    /// 大綱（目錄）
+    outline: Vec<OutlineEntry>,
 }
 
 impl fmt::Debug for PdfDocument {
@@ -62,6 +65,7 @@ impl PdfDocument {
         if count == 0 {
             return Err("這個 PDF 沒有頁面".to_owned());
         }
+        let outline = outline(&pdf);
         Ok(Self {
             file,
             pdf,
@@ -74,6 +78,7 @@ impl PdfDocument {
             placed: Rect::default(),
             ink: Ink::load(&context.data, id),
             stroke: None,
+            outline,
         })
     }
 
@@ -212,14 +217,19 @@ impl Document for PdfDocument {
     }
 
     fn contents(&self) -> Vec<Entry> {
-        Vec::new()
+        self.outline.iter().map(|entry| Entry { title: entry.title.clone(), depth: entry.depth }).collect()
     }
 
+    /// 起點在目前這頁或之前的最後一項
     fn current_entry(&self) -> Option<usize> {
-        None
+        self.outline.iter().rposition(|entry| entry.page <= self.page)
     }
 
-    fn go_to_entry(&mut self, _entry: usize, _frame: Rect, _context: &Context) {}
+    fn go_to_entry(&mut self, entry: usize, _frame: Rect, _context: &Context) {
+        if let Some(found) = self.outline.get(entry) {
+            self.page = found.page.min(self.count - 1);
+        }
+    }
 
     fn full_bleed(&self) -> bool {
         true

@@ -1,6 +1,8 @@
 //! 合成的 PDF：四頁講義，標題用沒內嵌的中文字型（測後備字型），內文是 Helvetica、
 //! 一塊灰底與兩條線。
 
+use crate::document::pdf::assemble;
+
 const LECTURES: [&str; 4] = ["一", "二", "三", "四"];
 const EXERCISES: usize = 11;
 
@@ -52,19 +54,19 @@ pub fn lectures(course: &str) -> Vec<u8> {
     if let Some(pages) = objects.get_mut(1) {
         *pages = format!("<< /Type /Pages /Kids [{}] /Count {} >>", kids.join(" "), kids.len());
     }
-    let mut output = b"%PDF-1.4\n".to_vec();
-    let mut offsets = Vec::new();
-    for (index, body) in objects.iter().enumerate() {
-        offsets.push(output.len());
-        output.extend(format!("{} 0 obj\n{body}\nendobj\n", index + 1).as_bytes());
+    // 大綱：每講一項，標題是 UTF-16 字串
+    let root = objects.len() + 1;
+    if let Some(catalog) = objects.first_mut() {
+        *catalog = format!("<< /Type /Catalog /Pages 2 0 R /Outlines {root} 0 R >>");
     }
-    let xref = output.len();
-    output.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
-    for offset in offsets {
-        output.extend(format!("{offset:010} 00000 n \n").as_bytes());
+    objects.push(format!("<< /Type /Outlines /First {} 0 R /Last {} 0 R >>", root + 1, root + kids.len()));
+    for (index, (lecture, kid)) in LECTURES.iter().zip(&kids).enumerate() {
+        let item = root + 1 + index;
+        let next = if index + 1 < kids.len() { format!("/Next {} 0 R", item + 1) } else { String::new() };
+        objects.push(format!(
+            "<< /Title <FEFF{}> /Parent {root} 0 R {next} /Dest [{kid} /Fit] >>",
+            hex(&format!("第{lecture}講　{course}"))
+        ));
     }
-    output.extend(
-        format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1).as_bytes(),
-    );
-    output
+    assemble(&objects)
 }
