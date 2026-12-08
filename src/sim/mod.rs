@@ -27,6 +27,8 @@ pub struct Simulator {
     /// 腳本開始後經過的秒數
     pub elapsed: f64,
     pub suspended: u32,
+    /// 最後一次休眠時螢幕上的內容
+    pub asleep: Option<Canvas>,
 }
 
 impl Default for Simulator {
@@ -38,6 +40,7 @@ impl Default for Simulator {
             light: Light::default(),
             elapsed: 0.0,
             suspended: 0,
+            asleep: None,
         }
     }
 }
@@ -88,5 +91,6 @@ impl Platform for Simulator {
 
     fn suspend(&mut self) {
         self.suspended += 1;
+        self.asleep = Some(self.display.clone());
     }
 }

@@ -41,7 +41,7 @@ mise run sim -- --library build/library --out build/out 腳本.txt
 | `press forward\|backward\|power` | 翻頁鍵、電源鍵 |
 | `draw x1 y1 x2 y2 …` | 手寫筆畫一筆；`erase …` 按著橡皮擦鍵畫過去 |
 | `wait 秒` | 時間往前走 |
-| `shot 名稱` | 存 `<輸出>/名稱.png` |
+| `shot 名稱` | 存 `<輸出>/名稱.png`；`shot-asleep 名稱` 存最後一次休眠時的螢幕 |
 
 跑完每張截圖印一行：這段期間送了幾次更新、其中幾次全畫面閃、更新範圍的外框。改畫面時順便看這行有沒有變大。
 

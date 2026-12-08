@@ -23,6 +23,9 @@ pub enum Outcome {
     Reboot,
 }
 
+/// 直接畫在畫布上的整頁（休眠畫面）
+pub type Painter = fn(&mut Canvas, &Context);
+
 #[derive(Debug)]
 pub struct App<P: Platform> {
     platform: P,
@@ -34,6 +37,8 @@ pub struct App<P: Platform> {
     shown: Canvas,
     recognizer: Recognizer,
     outcome: Option<Outcome>,
+    /// 休眠前畫的頁；沒有就讓螢幕停在目前的內容
+    sleep_screen: Option<Painter>,
 }
 
 impl<P: Platform> App<P> {
@@ -49,9 +54,17 @@ impl<P: Platform> App<P> {
             shown: Canvas::default(),
             recognizer: Recognizer::default(),
             outcome: None,
+            sleep_screen: None,
         };
         app.redraw(Refresh::Full);
         app
+    }
+
+    /// 休眠前先畫 `painter` 這一頁、整頁重刷
+    #[must_use]
+    pub const fn with_sleep_screen(mut self, painter: Painter) -> Self {
+        self.sleep_screen = Some(painter);
+        self
     }
 
     #[must_use]
@@ -172,6 +185,12 @@ impl<P: Platform> App<P> {
     }
 
     fn suspend(&mut self) {
+        if let Some(painter) = self.sleep_screen {
+            self.canvas.fill(u8::MAX);
+            painter(&mut self.canvas, &self.context);
+            self.platform.present(&self.canvas, self.canvas.rect(), Refresh::Full);
+            self.shown = self.canvas.clone();
+        }
         self.platform.suspend();
         self.redraw(Refresh::Full);
     }

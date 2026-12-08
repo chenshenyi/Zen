@@ -12,6 +12,7 @@ use zen::data::settings::{self, Settings};
 use zen::render::text::Font;
 use zen::sim::{Simulator, samples, script};
 use zen::ui::home::Home;
+use zen::ui::sleep;
 
 #[derive(Debug, Default)]
 struct Options {
@@ -64,7 +65,7 @@ fn simulate() -> Result<Vec<String>, String> {
         fs::read_to_string(&script_path).map_err(|error| format!("讀不到 {}：{error}", script_path.display()))?;
     let simulator = Simulator::default();
     let context = Context::load(data, font, simulator.unix_time());
-    let mut app = App::new(simulator, context, Box::new(Home::default()));
+    let mut app = App::new(simulator, context, Box::new(Home::default())).with_sleep_screen(sleep::draw);
     script::run(&mut app, &script, &output)
 }
 

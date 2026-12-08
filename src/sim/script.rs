@@ -5,7 +5,7 @@
 //! - `press forward|backward|power`：按鍵
 //! - `draw x1 y1 x2 y2 …`：手寫筆畫一筆；`erase …` 按著橡皮擦鍵畫過去
 //! - `wait 秒`：時間往前走（時鐘會變）
-//! - `shot 名稱`：把螢幕存成 `<輸出資料夾>/名稱.png`
+//! - `shot 名稱`：把螢幕存成 `<輸出資料夾>/名稱.png`；`shot-asleep 名稱` 存最後一次休眠時的螢幕
 
 use std::fs::File;
 use std::io::BufWriter;
@@ -110,6 +110,14 @@ fn step(
         "shot" => {
             let name = arguments.first().ok_or("shot 要名稱")?;
             report.push(shot(app, name, output)?);
+            return Ok(());
+        }
+        "shot-asleep" => {
+            let name = arguments.first().ok_or("shot-asleep 要名稱")?;
+            let canvas = app.platform().asleep.as_ref().ok_or("還沒休眠過")?;
+            let path = output.join(format!("{name}.png"));
+            let file = File::create(&path).map_err(|error| format!("寫不了 {}：{error}", path.display()))?;
+            canvas.write_png(BufWriter::new(file))?;
             return Ok(());
         }
         other => return Err(format!("不認得的動作 {other}")),

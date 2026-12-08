@@ -3,5 +3,6 @@
 pub mod home;
 pub mod overlays;
 pub mod reader;
+pub mod sleep;
 pub mod theme;
 pub mod widgets;

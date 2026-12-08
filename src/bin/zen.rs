@@ -14,6 +14,7 @@ fn run() -> Result<(), String> {
     use zen::device::kobo::Kobo;
     use zen::render::text::Font;
     use zen::ui::home::Home;
+    use zen::ui::sleep;
 
     /// 沒有輸入時多久醒來一次（更新時鐘與電量）
     const TICK: Duration = Duration::from_secs(20);
@@ -23,7 +24,7 @@ fn run() -> Result<(), String> {
     let font = Font::load(&home.join("fonts").join("Iansui-Regular.ttf"))?;
     let platform = Kobo::open()?;
     let context = Context::load(home.clone(), font, platform.unix_time());
-    let mut app = App::new(platform, context, Box::new(Home::default()));
+    let mut app = App::new(platform, context, Box::new(Home::default())).with_sleep_screen(sleep::draw);
     let outcome = loop {
         if let Some(outcome) = app.outcome() {
             break outcome;

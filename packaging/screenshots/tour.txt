@@ -22,3 +22,5 @@ shot pdf
 draw 300 900 500 950 700 900 900 1000
 draw 300 1100 1100 1100
 shot pdf-ink
+press power      # 休眠再喚醒
+shot-asleep sleep
