@@ -40,7 +40,7 @@ mise run kobo
 ## 已知限制
 
 - 只支援 Kobo Sage。需要 NickelMenu。
-- 觸控在實機上還沒確認能用；有問題時看 `.adds/zen/zen.log`，裡面記了找到的觸控裝置、面板範圍與開頭幾筆觸控事件。
+- 休眠後會自己醒來、電量不顯示，原因還在查；有問題時看 `.adds/zen/zen.log`（上一次執行的在 `zen.log.old`）。
 - 時鐘用系統時區，還沒確認是否等於 Kobo 裡設定的時區；橫式時翻頁鍵的方向還沒在實機確認。
 - EPUB 只支援常見的 XHTML 與少量樣式（標題、段落、圖片、分隔線）；不支援 DRM 的書。
 - 執行 Zen 時 Wi-Fi 關閉、Kobo 的同步停止；離開後 Nickel 重新啟動。

@@ -31,7 +31,7 @@ const POWER: [&str; 3] = [
 /// 有任一個就讀的按鍵：翻頁、電源、皮套
 const KEYS: [u16; 5] = [193, 194, 116, 59, 35];
 /// 開頭這麼多筆觸控事件寫進記錄檔（實機除錯用）
-const LOGGED_EVENTS: usize = 60;
+const LOGGED_EVENTS: usize = 20;
 /// 觸控執行緒最久等多久醒來一次（毫秒）
 const WAKE_MILLISECONDS: i32 = 100;
 

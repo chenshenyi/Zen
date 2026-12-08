@@ -51,7 +51,9 @@ mise run sim -- --library build/library --out build/out 腳本.txt
 
 - 裝置上的檔案：`/mnt/onboard/.adds/zen/`（`zen`、`zen.sh`、`fonts/`、`LICENSE`，以及 Zen 自己寫的資料，見 `formats.md`），
   NickelMenu 的項目在 `/mnt/onboard/.adds/nm/zen`。`mise run kobo` 只新增或覆蓋這些檔，不刪裝置上的任何東西。
-- `zen.sh`（`packaging/kobo/`）停掉 Nickel 與 Wi-Fi、執行 Zen，結束後重新開機或把 Nickel 開回來；輸出在 `.adds/zen/zen.log`，含選到的輸入裝置、觸控面板範圍與開頭 60 筆觸控事件（實機除錯用）。
+- `zen.sh`（`packaging/kobo/`）停掉 Nickel 與 Wi-Fi、執行 Zen，結束後重新開機或把 Nickel 開回來；輸出在 `.adds/zen/zen.log`（上一次的改名成 `zen.log.old`），含選到的輸入裝置、觸控面板範圍、開頭 20 筆觸控事件、
+  所有電源裝置與選到的電池、每次休眠與醒來的 `wakeup_count`／`pm_wakeup_irq` 與醒來後收到的輸入（實機除錯用）。
+  每寫一行就 `fsync`：強制關機時沒寫回的檔案在 FAT 上會變成別的檔案的舊資料。
 - 硬體介面（螢幕的 ioctl、觸控與按鍵、前光、電池、休眠）記在 `hardware.md`。還沒在實機確認的：時鐘的時區、橫式時翻頁鍵要不要對調。
 
 ## 程式結構

@@ -55,10 +55,20 @@ fn battery() -> Option<&'static Path> {
             let mut folders: Vec<PathBuf> = fs::read_dir(POWER_SUPPLY)
                 .map_or_default(|entries| entries.filter_map(|entry| entry.ok().map(|entry| entry.path())).collect());
             folders.sort();
-            let found = folders.into_iter().find(|folder| {
-                fs::read_to_string(folder.join("type")).is_ok_and(|kind| kind.trim() == "Battery")
-                    && folder.join("capacity").exists()
-            });
+            for folder in &folders {
+                let kind = fs::read_to_string(folder.join("type")).unwrap_or_default();
+                let capacity = fs::read_to_string(folder.join("capacity")).unwrap_or_default();
+                warn(&format!("電源：{} 類型 {:?} 電量 {:?}", folder.display(), kind.trim(), capacity.trim()));
+            }
+            let has_capacity = |folder: &&PathBuf| folder.join("capacity").exists();
+            let is_battery =
+                |folder: &&PathBuf| fs::read_to_string(folder.join("type")).is_ok_and(|kind| kind.trim() == "Battery");
+            // 先找類型是 Battery 的，沒有就用第一個有電量的
+            let found = folders
+                .iter()
+                .find(|folder| is_battery(folder) && has_capacity(folder))
+                .or_else(|| folders.iter().find(has_capacity))
+                .cloned();
             match &found {
                 Some(folder) => warn(&format!("電池：{}", folder.display())),
                 None => warn(&format!("{POWER_SUPPLY} 底下找不到電池，不顯示電量")),
@@ -91,6 +101,15 @@ pub fn enter_suspend() -> io::Result<()> {
         warn(&format!("sync 失敗：{error}"));
     }
     fs::write(STATE, "mem")
+}
+
+/// 休眠相關的系統狀態（記錄用）：喚醒事件計數與叫醒的中斷
+#[must_use]
+pub fn wake_report() -> String {
+    let read = |path: &str| {
+        fs::read_to_string(path).map_or_else(|error| format!("（{error}）"), |text| text.trim().to_owned())
+    };
+    format!("wakeup_count {}、pm_wakeup_irq {}", read("/sys/power/wakeup_count"), read("/sys/power/pm_wakeup_irq"))
 }
 
 /// 醒來之後：告訴驅動休眠結束、前光照原設定打開

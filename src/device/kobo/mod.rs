@@ -65,6 +65,7 @@ impl Kobo {
             let limit = if holding { WAKE_RELEASE } else { WAKE_QUIET };
             let Some(left) = limit.checked_sub(woke.elapsed()) else { return by_user };
             let Some(input) = self.next(left) else { return by_user };
+            warn(&format!("醒來後的輸入：{input:?}"));
             by_user |= wake::by_user(&input);
             holding = wake::holds_power(&input, holding);
         }
@@ -118,6 +119,7 @@ impl Platform for Kobo {
         power::prepare_suspend(self.light);
         thread::sleep(SETTLE);
         for attempt in 1..=ATTEMPTS {
+            warn(&format!("休眠（第 {attempt} 次）：{}", power::wake_report()));
             let started = Instant::now();
             if let Err(error) = power::enter_suspend() {
                 warn(&format!("休眠被拒絕（第 {attempt} 次）：{error}"));
@@ -125,6 +127,7 @@ impl Platform for Kobo {
                 continue;
             }
             let slept = started.elapsed().as_secs_f32();
+            warn(&format!("醒來：{}", power::wake_report()));
             if self.woken_by_user() {
                 warn(&format!("醒來：睡了 {slept:.1} 秒，使用者叫醒"));
                 break;

@@ -1,9 +1,10 @@
 #!/bin/sh
 # 在 Kobo 上啟動 Zen：停掉 Nickel 與 Wi-Fi，執行 Zen，結束後重新開機或把 Nickel 開回來。
-# 由 NickelMenu 呼叫；輸出寫到同一個資料夾的 zen.log（每次啟動覆蓋）。步驟見 docs/hardware.md「啟動、退出與休眠」。
+# 由 NickelMenu 呼叫；輸出寫到同一個資料夾的 zen.log（上一次的改名成 zen.log.old）。步驟見 docs/hardware.md「啟動、退出與休眠」。
 
 home=/mnt/onboard/.adds/zen
 cd "$home" || exit 1
+[ -e "$home/zen.log" ] && mv -f "$home/zen.log" "$home/zen.log.old"
 exec >"$home/zen.log" 2>&1
 echo "zen.sh：$(date)"
 

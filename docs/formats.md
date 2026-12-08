@@ -10,7 +10,7 @@
 | `library.json` | 書的清單（掃描結果的快取） |
 | `progress/<識別碼>.json` | 每本書的閱讀進度與書籤 |
 | `ink/<識別碼>.json` | 每本 PDF 的筆跡 |
-| `zen.log` | `zen.sh` 每次啟動覆蓋的紀錄 |
+| `zen.log` | 這次執行的紀錄（`zen.sh` 寫）；上一次的改名成 `zen.log.old` |
 | `.reboot` | Zen 結束時要重新開機才會有；`zen.sh` 看到後刪掉並重新開機 |
 
 ## 書的識別碼
