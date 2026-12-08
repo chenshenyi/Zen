@@ -5,6 +5,8 @@ pub mod geometry;
 pub mod graphics;
 pub mod icons;
 pub mod input;
+pub mod library;
+pub mod metadata;
 pub mod numeric;
 pub mod settings;
 pub mod storage;
