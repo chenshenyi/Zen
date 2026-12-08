@@ -1,6 +1,7 @@
 //! 模擬器：在 Mac 上照操作腳本跑同一套畫面，螢幕內容存成 PNG。
 //! 只記下實際「送到螢幕」的部分，漏送的更新在截圖上看得出來。
 
+pub mod samples;
 pub mod script;
 
 use crate::app::{Platform, Refresh, Status};

@@ -1,5 +1,6 @@
 //! 模擬器：`zen-sim --library <書庫> [--data <資料>] [--font <字型>] --out <輸出> <腳本>`
 //! 照操作腳本跑畫面，`shot` 的地方存 PNG，結束時印出每張截圖的螢幕更新範圍。
+//! `zen-sim --samples <資料夾>` 只產生合成的書庫（截圖與試用）。
 
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -9,7 +10,7 @@ use std::{env, fs};
 use zen::app::{App, Context, Platform};
 use zen::data::settings::{self, Settings};
 use zen::render::text::Font;
-use zen::sim::{Simulator, script};
+use zen::sim::{Simulator, samples, script};
 use zen::ui::home::Home;
 
 #[derive(Debug, Default)]
@@ -19,6 +20,7 @@ struct Options {
     font: Option<PathBuf>,
     output: Option<PathBuf>,
     script: Option<PathBuf>,
+    samples: Option<PathBuf>,
 }
 
 fn parse() -> Result<Options, String> {
@@ -33,6 +35,7 @@ fn parse() -> Result<Options, String> {
             Some("--data") => options.data = Some(value()?),
             Some("--font") => options.font = Some(value()?),
             Some("--out") => options.output = Some(value()?),
+            Some("--samples") => options.samples = Some(value()?),
             _ => options.script = Some(PathBuf::from(&argument)),
         }
     }
@@ -41,6 +44,10 @@ fn parse() -> Result<Options, String> {
 
 fn simulate() -> Result<Vec<String>, String> {
     let options = parse()?;
+    if let Some(folder) = options.samples {
+        samples::write_library(&folder)?;
+        return Ok(vec![format!("書庫：{}", folder.display())]);
+    }
     let usage = "用法：zen-sim --library <書庫> [--data <資料>] [--font <字型>] --out <輸出> <腳本>";
     let (Some(library), Some(output), Some(script_path)) = (options.library, options.output, options.script) else {
         return Err(usage.to_owned());

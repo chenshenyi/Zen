@@ -131,7 +131,15 @@ fn directory(data: &[u8]) -> Option<HashMap<String, Entry>> {
 ///
 /// # Panics
 /// 檔案大於 4 GiB 時
-#[cfg(test)]
+fn word(value: usize) -> u32 {
+    u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+fn half(value: usize) -> u16 {
+    u16::try_from(value).unwrap_or(u16::MAX)
+}
+
+/// 組一個 ZIP（第一個檔不壓縮、其餘 deflate）：給測試與模擬器的合成書用
 #[must_use]
 pub fn build(files: &[(&str, &[u8])]) -> Vec<u8> {
     use miniz_oxide::deflate::compress_to_vec;
@@ -139,9 +147,9 @@ pub fn build(files: &[(&str, &[u8])]) -> Vec<u8> {
     let mut central = Vec::new();
     for (position, (name, content)) in files.iter().enumerate() {
         let (method, stored) = if position == 0 { (0_u16, content.to_vec()) } else { (8, compress_to_vec(content, 6)) };
-        let header = u32::try_from(output.len()).unwrap();
-        let name_length = u16::try_from(name.len()).unwrap();
-        let sizes = [u32::try_from(stored.len()).unwrap(), u32::try_from(content.len()).unwrap()];
+        let header = word(output.len());
+        let name_length = half(name.len());
+        let sizes = [word(stored.len()), word(content.len())];
         output.extend(LOCAL_SIGNATURE.to_le_bytes());
         output.extend([20, 0, 0, 0]);
         output.extend(method.to_le_bytes());
@@ -163,9 +171,9 @@ pub fn build(files: &[(&str, &[u8])]) -> Vec<u8> {
         central.extend(header.to_le_bytes());
         central.extend(name.as_bytes());
     }
-    let offset = u32::try_from(output.len()).unwrap();
-    let count = u16::try_from(files.len()).unwrap();
-    let length = u32::try_from(central.len()).unwrap();
+    let offset = word(output.len());
+    let count = half(files.len());
+    let length = word(central.len());
     output.extend(&central);
     output.extend(END_SIGNATURE.to_le_bytes());
     output.extend([0; 4]);
