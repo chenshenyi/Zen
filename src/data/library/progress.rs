@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::numeric::byte;
-use crate::storage::write_atomically;
+use crate::base::numeric::byte;
+use crate::base::storage::write_atomically;
 
 const DIRECTORY: &str = "progress";
 

@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use harfrust::{Buffer, ShapeOptions, ShaperFont};
 use skrifa::{DrawMemory, GlyphId, PathSink, ScalerFont};
 
-use crate::geometry::Point;
-use crate::graphics::{Canvas, Mask, Rasterizer, Vector};
-use crate::numeric::{ceil, f32_from_i32, floor, index, multiply_add, round};
+use crate::base::geometry::Point;
+use crate::base::numeric::{ceil, f32_from_i32, floor, index, multiply_add, round};
+use crate::render::graphics::{Canvas, Mask, Rasterizer, Vector};
 
 /// 字級的快取鍵精度：1/4 像素
 const SIZE_STEPS: f32 = 4.0;

@@ -1,0 +1,197 @@
+//! 操作腳本：一行一個動作，`#` 之後是註解。座標是目前方向下的畫面像素。
+//!
+//! - `tap x y`、`hold x y`：點一下、長按
+//! - `swipe x1 y1 x2 y2`：滑動
+//! - `press forward|backward|power`：按鍵
+//! - `draw x1 y1 x2 y2 …`：手寫筆畫一筆
+//! - `wait 秒`：時間往前走（時鐘會變）
+//! - `shot 名稱`：把螢幕存成 `<輸出資料夾>/名稱.png`
+
+use std::fs::File;
+use std::io::BufWriter;
+use std::mem;
+use std::path::Path;
+
+use super::Simulator;
+use crate::app::{App, Refresh};
+use crate::base::geometry::{Point, Rect};
+use crate::base::numeric::quotient;
+use crate::input::{Button, Input, Phase};
+
+/// 一次點擊或按鍵的長度（秒）
+const TAP: f64 = 0.05;
+const HOLD: f64 = 0.8;
+/// 動作之間的間隔
+const GAP: f64 = 0.3;
+/// 滑動與手寫中間插幾個點
+const STEPS: i32 = 8;
+
+fn numbers(words: &[&str]) -> Result<Vec<i32>, String> {
+    words.iter().map(|word| word.parse::<i32>().map_err(|error| format!("「{word}」不是整數：{error}"))).collect()
+}
+
+fn point(values: &[i32], at: usize) -> Result<Point, String> {
+    match (values.get(at), values.get(at + 1)) {
+        (Some(x), Some(y)) => Ok(Point::new(*x, *y)),
+        _ => Err("座標要成對".to_owned()),
+    }
+}
+
+const fn lerp(from: Point, to: Point, step: i32) -> Point {
+    Point::new(from.x + quotient((to.x - from.x) * step, STEPS), from.y + quotient((to.y - from.y) * step, STEPS))
+}
+
+/// 執行腳本，回傳每張截圖的說明（螢幕更新了幾次、範圍）
+///
+/// # Errors
+/// 腳本格式錯誤或存不了截圖時回傳原因（含行號）
+pub fn run(app: &mut App<Simulator>, script: &str, output: &Path) -> Result<Vec<String>, String> {
+    let mut report = Vec::new();
+    for (number, line) in script.lines().enumerate() {
+        let line = line.split('#').next().unwrap_or_default().trim();
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let Some((&command, arguments)) = words.split_first() else { continue };
+        step(app, command, arguments, output, &mut report)
+            .map_err(|error| format!("第 {} 行「{line}」：{error}", number + 1))?;
+    }
+    Ok(report)
+}
+
+fn touch(app: &mut App<Simulator>, phase: Phase, point: Point) {
+    let time = app.platform().elapsed;
+    app.input(Input::Touch { id: 0, phase, point, time });
+}
+
+fn advance(app: &mut App<Simulator>, seconds: f64) {
+    app.platform_mut().elapsed += seconds;
+}
+
+fn step(
+    app: &mut App<Simulator>,
+    command: &str,
+    arguments: &[&str],
+    output: &Path,
+    report: &mut Vec<String>,
+) -> Result<(), String> {
+    match command {
+        "tap" | "hold" => {
+            let at = point(&numbers(arguments)?, 0)?;
+            touch(app, Phase::Down, at);
+            advance(app, if command == "tap" { TAP } else { HOLD });
+            touch(app, Phase::Up, at);
+        }
+        "swipe" => swipe(app, &numbers(arguments)?)?,
+        "draw" => draw(app, &numbers(arguments)?)?,
+        "press" => {
+            let button = match arguments.first().copied() {
+                Some("forward") => Button::Forward,
+                Some("backward") => Button::Backward,
+                Some("power") => Button::Power,
+                other => return Err(format!("不認得的按鍵 {other:?}")),
+            };
+            let time = app.platform().elapsed;
+            app.input(Input::Button { button, pressed: true, time });
+            advance(app, TAP);
+            app.input(Input::Button { button, pressed: false, time: time + TAP });
+        }
+        "wait" => {
+            let seconds: f64 = arguments.first().and_then(|word| word.parse().ok()).ok_or("wait 要秒數")?;
+            advance(app, seconds);
+            app.tick();
+            return Ok(());
+        }
+        "shot" => {
+            let name = arguments.first().ok_or("shot 要名稱")?;
+            report.push(shot(app, name, output)?);
+            return Ok(());
+        }
+        other => return Err(format!("不認得的動作 {other}")),
+    }
+    advance(app, GAP);
+    Ok(())
+}
+
+fn shot(app: &mut App<Simulator>, name: &str, output: &Path) -> Result<String, String> {
+    let path = output.join(format!("{name}.png"));
+    let file = File::create(&path).map_err(|error| format!("寫不了 {}：{error}", path.display()))?;
+    app.platform().display().write_png(BufWriter::new(file))?;
+    let presents = mem::take(&mut app.platform_mut().presents);
+    let area = presents.iter().fold(Rect::default(), |union, (rect, _)| union.union(*rect));
+    let full = presents.iter().filter(|(_, refresh)| *refresh == Refresh::Full).count();
+    Ok(format!("{name}: 更新 {} 次（全畫面閃 {full} 次），範圍 {}×{}", presents.len(), area.width(), area.height()))
+}
+
+fn swipe(app: &mut App<Simulator>, values: &[i32]) -> Result<(), String> {
+    let (from, to) = (point(values, 0)?, point(values, 2)?);
+    touch(app, Phase::Down, from);
+    for index in 1..STEPS {
+        advance(app, 0.02);
+        touch(app, Phase::Move, lerp(from, to, index));
+    }
+    advance(app, 0.02);
+    touch(app, Phase::Up, to);
+    Ok(())
+}
+
+fn draw(app: &mut App<Simulator>, values: &[i32]) -> Result<(), String> {
+    let mut previous = point(values, 0)?;
+    app.input(Input::Pen { phase: Phase::Down, point: previous, pressure: 0.5, time: app.platform().elapsed });
+    for at in (2..values.len()).step_by(2) {
+        let next = point(values, at)?;
+        for index in 1..=STEPS {
+            advance(app, 0.005);
+            let time = app.platform().elapsed;
+            app.input(Input::Pen { phase: Phase::Move, point: lerp(previous, next, index), pressure: 0.5, time });
+        }
+        previous = next;
+    }
+    app.input(Input::Pen { phase: Phase::Up, point: previous, pressure: 0.0, time: app.platform().elapsed });
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::app::{Context, Platform};
+    use crate::data::settings::{Settings, SortKey};
+    use crate::render::text::Font;
+    use crate::ui::home::Home;
+
+    fn app(library: PathBuf, data: PathBuf) -> App<Simulator> {
+        Settings { library, ..Settings::default() }.save(&data).unwrap();
+        let font = Font::load(Path::new("assets/fonts/Iansui-Regular.ttf")).unwrap();
+        let simulator = Simulator::default();
+        let context = Context::load(data, font, simulator.unix_time());
+        App::new(simulator, context, Box::new(Home::default()))
+    }
+
+    #[test]
+    fn menus_change_settings_and_only_changed_pixels_are_sent() {
+        let temporary = tempfile::tempdir().unwrap();
+        let library = temporary.path().join("書庫");
+        fs::create_dir_all(&library).unwrap();
+        for title in ["乙書", "甲書"] {
+            fs::write(library.join(format!("{title}.epub")), title).unwrap();
+        }
+        let mut app = app(library, temporary.path().to_path_buf());
+        let script = "shot first\ntap 1236 66\ntap 1000 252\nshot sorted\nwait 60\nshot clock\n";
+        let report = run(&mut app, script, temporary.path()).unwrap();
+        assert!(report[0].contains("全畫面閃 1 次"), "{report:?}");
+        assert_eq!(app.context().settings.sort, SortKey::Title, "選單第二項是書名");
+        assert_eq!(Settings::load(temporary.path()).unwrap().sort, SortKey::Title, "設定有存檔");
+        assert!(report[2].starts_with("clock: 更新 1 次"), "{report:?}");
+        assert!(!report[2].contains("1440×"), "時鐘變了只送那一小塊：{report:?}");
+        assert!(temporary.path().join("sorted.png").exists());
+    }
+
+    #[test]
+    fn script_errors_name_the_line() {
+        let temporary = tempfile::tempdir().unwrap();
+        let mut app = app(temporary.path().to_path_buf(), temporary.path().to_path_buf());
+        let error = run(&mut app, "# 註解\n\ntap 1 x\n", temporary.path()).unwrap_err();
+        assert!(error.starts_with("第 3 行"), "{error}");
+    }
+}

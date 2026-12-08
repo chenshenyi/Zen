@@ -3,8 +3,8 @@
 use std::io::Write;
 
 use super::raster::Mask;
-use crate::geometry::{Point, Rect};
-use crate::numeric::{index, quotient_usize, scale_byte, signed};
+use crate::base::geometry::{Point, Rect};
+use crate::base::numeric::{index, quotient_usize, scale_byte, signed};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Canvas {
@@ -110,6 +110,20 @@ impl Canvas {
             let into = self.row_mut(y).get_mut(left..right).unwrap_or_default();
             let count = into.len().min(from.len());
             if let (Some(into), Some(from)) = (into.get_mut(..count), from.get(..count)) {
+                into.copy_from_slice(from);
+            }
+        }
+    }
+
+    /// 從同樣大小的 `source` 複製 `rect` 這一塊
+    pub fn copy_rect(&mut self, source: &Self, rect: Rect) {
+        if (self.width, self.height) != (source.width, source.height) {
+            return;
+        }
+        let Some((left, top, right, bottom)) = self.clip(rect) else { return };
+        for y in top..bottom {
+            let from = source.row(y).get(left..right).unwrap_or_default();
+            if let Some(into) = self.row_mut(y).get_mut(left..right) {
                 into.copy_from_slice(from);
             }
         }

@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::settings::SortKey;
-use crate::storage::write_atomically;
+use crate::base::storage::write_atomically;
+use crate::data::settings::SortKey;
 pub use progress::Progress;
 
 pub const INDEX_FILE: &str = "library.json";

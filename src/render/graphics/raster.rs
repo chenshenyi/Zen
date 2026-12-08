@@ -2,7 +2,7 @@
 //! 再逐列累計，得到每個像素被輪廓蓋住的比例。曲線先切成折線。
 //! 適用於同向或反向（挖洞）的封閉輪廓；重疊的同向輪廓覆蓋率封頂為 1。
 
-use crate::numeric::{byte, ceil, f32_from_i32, f32_from_usize, floor, index, multiply_add};
+use crate::base::numeric::{byte, ceil, f32_from_i32, f32_from_usize, floor, index, multiply_add};
 
 /// 覆蓋率遮罩：0 沒有蓋到、255 全蓋，逐列由上而下
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

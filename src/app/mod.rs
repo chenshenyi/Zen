@@ -1,0 +1,194 @@
+//! App：畫面堆疊、手勢分派、重畫與送到螢幕。
+//! 每次重畫都畫整個畫面，再跟螢幕上的內容比對，只送有變的矩形，電子紙更新得快、閃得少。
+
+pub mod context;
+pub mod platform;
+pub mod screen;
+
+use std::collections::VecDeque;
+
+pub use context::Context;
+pub use platform::{Platform, Status};
+pub use screen::{Action, Command, Refresh, Screen};
+
+use crate::input::gesture::{Gesture, Recognizer};
+use crate::input::{Button, Input};
+use crate::render::graphics::Canvas;
+
+/// App 結束的方式
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// 回到 Kobo 原本的系統
+    Exit,
+    Reboot,
+}
+
+#[derive(Debug)]
+pub struct App<P: Platform> {
+    platform: P,
+    context: Context,
+    stack: Vec<Box<dyn Screen>>,
+    /// 畫面畫出來的內容
+    canvas: Canvas,
+    /// 螢幕上現在的內容
+    shown: Canvas,
+    recognizer: Recognizer,
+    outcome: Option<Outcome>,
+}
+
+impl<P: Platform> App<P> {
+    pub fn new(mut platform: P, context: Context, root: Box<dyn Screen>) -> Self {
+        platform.rotate(context.settings.rotation);
+        platform.set_light(context.settings.light);
+        let (width, height) = platform.size();
+        let mut app = Self {
+            platform,
+            context,
+            stack: vec![root],
+            canvas: Canvas::new(width, height, u8::MAX),
+            shown: Canvas::default(),
+            recognizer: Recognizer::default(),
+            outcome: None,
+        };
+        app.redraw(Refresh::Full);
+        app
+    }
+
+    #[must_use]
+    pub const fn outcome(&self) -> Option<Outcome> {
+        self.outcome
+    }
+
+    #[must_use]
+    pub const fn platform(&self) -> &P {
+        &self.platform
+    }
+
+    pub const fn platform_mut(&mut self) -> &mut P {
+        &mut self.platform
+    }
+
+    #[must_use]
+    pub const fn context(&self) -> &Context {
+        &self.context
+    }
+
+    /// 送進一個原始輸入事件
+    pub fn input(&mut self, input: Input) {
+        let Some(gesture) = self.recognizer.feed(input) else { return };
+        if let Gesture::Button { button: Button::Power | Button::Cover, pressed } = gesture {
+            if !pressed {
+                self.suspend();
+            }
+            return;
+        }
+        let Some(top) = self.stack.last_mut() else { return };
+        let commands = top.handle(gesture, &mut self.context, &mut self.canvas);
+        self.run(commands);
+    }
+
+    /// 定時呼叫：時鐘或電量變了就重畫狀態列
+    pub fn tick(&mut self) {
+        if self.platform.status() != self.context.status {
+            self.redraw(Refresh::Partial);
+        }
+    }
+
+    fn run(&mut self, commands: Vec<Command>) {
+        let mut queue = VecDeque::from(commands);
+        let mut refresh: Option<Refresh> = None;
+        while let Some(command) = queue.pop_front() {
+            match command {
+                Command::Push(screen) => {
+                    let mode = if screen.is_overlay() { Refresh::Partial } else { Refresh::Full };
+                    self.stack.push(screen);
+                    refresh = refresh.max(Some(mode));
+                }
+                Command::Pop => {
+                    if self.stack.len() > 1 {
+                        self.stack.pop();
+                    }
+                    refresh = refresh.max(Some(Refresh::Partial));
+                }
+                Command::Redraw(mode) => refresh = refresh.max(Some(mode)),
+                Command::Painted(rect, mode) => {
+                    if let Some(rect) = rect.intersection(self.canvas.rect()) {
+                        self.platform.present(&self.canvas, rect, mode);
+                        self.shown.copy_rect(&self.canvas, rect);
+                    }
+                }
+                Command::Act(action) => {
+                    if let Some(mode) = self.global(&action) {
+                        refresh = refresh.max(Some(mode));
+                    } else if let Some(top) = self.stack.last_mut() {
+                        queue.extend(top.act(action, &mut self.context));
+                    }
+                }
+            }
+        }
+        if let Some(mode) = refresh {
+            self.redraw(mode);
+        }
+    }
+
+    /// App 自己處理的動作；回傳要怎麼重畫，不是全域動作時回傳 None
+    fn global(&mut self, action: &Action) -> Option<Refresh> {
+        match *action {
+            Action::Rotate => {
+                let settings = &mut self.context.settings;
+                settings.rotation = (settings.rotation + 1) % 4;
+                self.platform.rotate(settings.rotation);
+                self.context.save_settings();
+                Some(Refresh::Full)
+            }
+            Action::Light(light) => {
+                self.context.settings.light = light;
+                self.platform.set_light(light);
+                Some(Refresh::Fast)
+            }
+            Action::SaveSettings => {
+                self.context.save_settings();
+                Some(Refresh::Partial)
+            }
+            Action::Exit => {
+                self.outcome = Some(Outcome::Exit);
+                Some(Refresh::Partial)
+            }
+            Action::Reboot => {
+                self.outcome = Some(Outcome::Reboot);
+                Some(Refresh::Partial)
+            }
+            Action::Sort(_) | Action::ShowLight | Action::RescanLibrary | Action::Open(_) => None,
+        }
+    }
+
+    fn suspend(&mut self) {
+        self.platform.suspend();
+        self.redraw(Refresh::Full);
+    }
+
+    /// 重畫整個畫面，送出有變的部分（`Full` 一律送整個畫面）
+    pub fn redraw(&mut self, refresh: Refresh) {
+        let (width, height) = self.platform.size();
+        if (self.canvas.width(), self.canvas.height()) != (width, height) {
+            self.canvas = Canvas::new(width, height, u8::MAX);
+        }
+        self.context.status = self.platform.status();
+        self.context.now = self.platform.unix_time();
+        self.canvas.fill(u8::MAX);
+        let first = self.stack.iter().rposition(|screen| !screen.is_overlay()).unwrap_or(0);
+        for screen in self.stack.iter_mut().skip(first) {
+            screen.draw(&mut self.canvas, &self.context);
+        }
+        let changed =
+            if refresh == Refresh::Full { Some(self.canvas.rect()) } else { self.canvas.changed_rect(&self.shown) };
+        if let Some(rect) = changed {
+            self.platform.present(&self.canvas, rect, refresh);
+            if self.shown.rect() == self.canvas.rect() {
+                self.shown.copy_rect(&self.canvas, rect);
+            } else {
+                self.shown = self.canvas.clone();
+            }
+        }
+    }
+}

@@ -2,7 +2,7 @@
 
 pub mod gesture;
 
-use crate::geometry::Point;
+use crate::base::geometry::Point;
 
 /// 秒（單調遞增的時間，只用來算間隔）
 pub type Seconds = f64;

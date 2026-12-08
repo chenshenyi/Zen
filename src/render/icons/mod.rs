@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use kurbo::{Affine, BezPath, Cap, Join, PathEl, Stroke, StrokeOpts};
 
-use crate::graphics::{Mask, Rasterizer, Vector};
-use crate::numeric::{f32_from_f64, f32_from_usize, index};
+use crate::base::numeric::{f32_from_f64, f32_from_usize, index};
+use crate::render::graphics::{Mask, Rasterizer, Vector};
 
 /// SVG 的座標範圍
 const VIEW_BOX: f64 = 24.0;
@@ -41,25 +41,25 @@ pub enum Icon {
 impl Icon {
     const fn source(self) -> &'static str {
         match self {
-            Self::Back => include_str!("../../assets/icons/back.svg"),
-            Self::ChevronLeft => include_str!("../../assets/icons/chevron-left.svg"),
-            Self::ChevronRight => include_str!("../../assets/icons/chevron-right.svg"),
-            Self::Menu => include_str!("../../assets/icons/menu.svg"),
-            Self::Contents => include_str!("../../assets/icons/contents.svg"),
-            Self::Bookmark => include_str!("../../assets/icons/bookmark.svg"),
-            Self::BookmarkFilled => include_str!("../../assets/icons/bookmark-filled.svg"),
-            Self::Pen => include_str!("../../assets/icons/pen.svg"),
-            Self::Light => include_str!("../../assets/icons/light.svg"),
-            Self::Warmth => include_str!("../../assets/icons/warmth.svg"),
-            Self::Rotate => include_str!("../../assets/icons/rotate.svg"),
-            Self::TextSize => include_str!("../../assets/icons/text-size.svg"),
-            Self::Close => include_str!("../../assets/icons/close.svg"),
-            Self::Minus => include_str!("../../assets/icons/minus.svg"),
-            Self::Plus => include_str!("../../assets/icons/plus.svg"),
-            Self::Book => include_str!("../../assets/icons/book.svg"),
-            Self::Sort => include_str!("../../assets/icons/sort.svg"),
-            Self::Power => include_str!("../../assets/icons/power.svg"),
-            Self::Exit => include_str!("../../assets/icons/exit.svg"),
+            Self::Back => include_str!("../../../assets/icons/back.svg"),
+            Self::ChevronLeft => include_str!("../../../assets/icons/chevron-left.svg"),
+            Self::ChevronRight => include_str!("../../../assets/icons/chevron-right.svg"),
+            Self::Menu => include_str!("../../../assets/icons/menu.svg"),
+            Self::Contents => include_str!("../../../assets/icons/contents.svg"),
+            Self::Bookmark => include_str!("../../../assets/icons/bookmark.svg"),
+            Self::BookmarkFilled => include_str!("../../../assets/icons/bookmark-filled.svg"),
+            Self::Pen => include_str!("../../../assets/icons/pen.svg"),
+            Self::Light => include_str!("../../../assets/icons/light.svg"),
+            Self::Warmth => include_str!("../../../assets/icons/warmth.svg"),
+            Self::Rotate => include_str!("../../../assets/icons/rotate.svg"),
+            Self::TextSize => include_str!("../../../assets/icons/text-size.svg"),
+            Self::Close => include_str!("../../../assets/icons/close.svg"),
+            Self::Minus => include_str!("../../../assets/icons/minus.svg"),
+            Self::Plus => include_str!("../../../assets/icons/plus.svg"),
+            Self::Book => include_str!("../../../assets/icons/book.svg"),
+            Self::Sort => include_str!("../../../assets/icons/sort.svg"),
+            Self::Power => include_str!("../../../assets/icons/power.svg"),
+            Self::Exit => include_str!("../../../assets/icons/exit.svg"),
         }
     }
 }

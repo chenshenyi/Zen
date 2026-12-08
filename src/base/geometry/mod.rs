@@ -1,6 +1,6 @@
 //! 畫面座標：點與矩形（像素，原點在左上，x 向右、y 向下）。
 
-use crate::numeric::quotient;
+use crate::base::numeric::quotient;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub struct Point {
@@ -102,6 +102,12 @@ impl Rect {
     #[must_use]
     pub const fn inset(self, amount: i32) -> Self {
         Self::new(self.left + amount, self.top + amount, self.right - amount, self.bottom - amount)
+    }
+
+    /// 左右各往內縮 `amount`
+    #[must_use]
+    pub const fn inset_horizontal(self, amount: i32) -> Self {
+        Self::new(self.left + amount, self.top, self.right - amount, self.bottom)
     }
 
     /// 上方高度 `height` 的一條，與剩下的部分

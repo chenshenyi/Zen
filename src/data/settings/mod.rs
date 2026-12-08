@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::storage::write_atomically;
+use crate::base::storage::write_atomically;
 
 pub const FILE_NAME: &str = "settings.toml";
 

@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::UNIX_EPOCH;
 
 use super::{Book, Kind, identity};
-use crate::metadata;
+use crate::data::metadata;
 
 /// 書庫資料夾裡的書檔：路徑（相對、以「/」分隔）、種類、大小、修改時間
 #[derive(Debug, Clone, PartialEq, Eq)]

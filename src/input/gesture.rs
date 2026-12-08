@@ -2,7 +2,7 @@
 //! 手勢在手指抬起時才判斷，距離以公釐換算成像素（螢幕 300 DPI）。
 
 use super::{Button, Input, Phase, Seconds};
-use crate::geometry::Point;
+use crate::base::geometry::Point;
 
 /// 手指移動不超過這個距離（像素）算是沒動：約 3 公釐
 const TAP_SLOP: i64 = 36;

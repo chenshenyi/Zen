@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::library::Kind;
+use crate::data::library::Kind;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Description {
