@@ -2,7 +2,7 @@
 //! multi-touch protocol B 的觸點追蹤、筆的短暫斷線接回、按鍵代碼。格式見 `docs/hardware.md`。
 
 use crate::base::geometry::Point;
-use crate::base::numeric::f32_from_i32;
+use crate::base::numeric::{f32_from_i32, round};
 use crate::input::{Button, Input, Phase, Seconds};
 
 pub const EV_SYN: u16 = 0x00;
@@ -10,8 +10,8 @@ pub const EV_KEY: u16 = 0x01;
 pub const EV_ABS: u16 = 0x03;
 const SYN_REPORT: u16 = 0;
 const ABS_MT_SLOT: u16 = 0x2f;
-const ABS_MT_POSITION_X: u16 = 0x35;
-const ABS_MT_POSITION_Y: u16 = 0x36;
+pub const ABS_MT_POSITION_X: u16 = 0x35;
+pub const ABS_MT_POSITION_Y: u16 = 0x36;
 const ABS_MT_TOOL_TYPE: u16 = 0x37;
 const ABS_MT_TRACKING_ID: u16 = 0x39;
 const ABS_MT_PRESSURE: u16 = 0x3a;
@@ -47,17 +47,26 @@ pub fn parse(bytes: &[u8; EVENT_SIZE]) -> RawEvent {
     }
 }
 
-/// 面板座標轉螢幕座標；`rotation` 是驅動的旋轉值（直式是 1），寬高是目前方向的
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// 面板座標轉螢幕座標；`rotation` 是驅動的旋轉值（直式是 1），寬高是目前方向的。
+/// `scale` 把面板的 X、Y 換成螢幕像素（面板範圍跟螢幕一樣時是 1）
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Transform {
     pub rotation: u8,
     pub width: i32,
     pub height: i32,
+    pub scale: (f32, f32),
+}
+
+/// 面板的最大值換成像素的倍率：`0..=maximum` 對到 `0..pixels`；讀不到範圍（0 或負）時是 1
+#[must_use]
+pub fn scale(maximum: i32, pixels: i32) -> f32 {
+    if maximum <= 0 { 1.0 } else { f32_from_i32(pixels - 1) / f32_from_i32(maximum) }
 }
 
 impl Transform {
     #[must_use]
     pub const fn apply(self, raw_x: i32, raw_y: i32) -> Point {
+        let (raw_x, raw_y) = (round(f32_from_i32(raw_x) * self.scale.0), round(f32_from_i32(raw_y) * self.scale.1));
         let (mut x, mut y) = if self.rotation % 2 == 1 { (raw_y, raw_x) } else { (raw_x, raw_y) };
         if self.rotation == 0 || self.rotation == 1 {
             x = self.width - 1 - x;
@@ -229,7 +238,7 @@ pub const fn key(event: RawEvent, landscape_flip: bool) -> Option<Input> {
 mod tests {
     use super::*;
 
-    const PORTRAIT: Transform = Transform { rotation: 1, width: 1440, height: 1920 };
+    const PORTRAIT: Transform = Transform { rotation: 1, width: 1440, height: 1920, scale: (1.0, 1.0) };
 
     fn event(kind: u16, code: u16, value: i32, time: Seconds) -> RawEvent {
         RawEvent { time, kind, code, value }
@@ -271,8 +280,17 @@ mod tests {
     #[test]
     fn portrait_swaps_axes_and_mirrors_x() {
         assert_eq!(PORTRAIT.apply(100, 200), Point::new(1440 - 1 - 200, 100));
-        let upside_down = Transform { rotation: 3, width: 1440, height: 1920 };
+        let upside_down = Transform { rotation: 3, ..PORTRAIT };
         assert_eq!(upside_down.apply(100, 200), Point::new(200, 1920 - 1 - 100));
+    }
+
+    #[test]
+    fn panel_ranges_are_scaled_to_pixels() {
+        // 面板 X 0～3839 對到直式的 1920 高、Y 0～2879 對到 1440 寬
+        let scaled = Transform { scale: (scale(3839, 1920), scale(2879, 1440)), ..PORTRAIT };
+        assert_eq!(scaled.apply(3839, 0), Point::new(1439, 1919));
+        assert_eq!(scaled.apply(0, 2879), Point::new(0, 0));
+        assert_eq!(scale(0, 1920), 1.0, "讀不到範圍時不縮放");
     }
 
     #[test]

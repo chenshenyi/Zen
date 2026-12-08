@@ -32,9 +32,20 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
 - 旗標：部分更新 `0x400`（全畫面重刷以外都要帶）、不合併 `0x8000_0000`（全畫面重刷時帶）、
   黑白 `0x0040_0000`（A2 時帶）、REGAL `0x0008_0000`（GLR16、GLD16 時帶）、Y1 抖色 `0x0180_0000`。
 
+## 找輸入裝置
+
+- 裝置的編號與 `by-path` 名稱不保證固定，依功能找：讀 `/proc/bus/input/devices`。每個裝置一段、以空行分隔；
+  `N: Name=` 是名稱，`H: Handlers=` 裡的 `eventN` 是 `/dev/input/eventN`，`B: KEY=`、`B: ABS=` 是支援的代碼位元圖。
+- 位元圖是十六進位、以空白分成核心的 `long`（Sage 是 32 位元核心），最高位的字在前、前導零省略；
+  代碼 `c` 在從右數第 `c / 32` 個字的第 `c % 32` 位。
+- 觸控面板：`ABS` 有 `ABS_MT_POSITION_X`（0x35）的裝置。按鍵：`KEY` 有 193、194、116、59 或 35 其中之一的其他裝置。
+- 讀不到這個檔時才用固定路徑（觸控 `/dev/input/event1`、按鍵 `/dev/input/event0` 與電源鍵的 `by-path`）。
+- 面板座標的範圍用 `ioctl(EVIOCGABS(代碼))` 讀：請求碼 `0x80184540 | 代碼`，回傳 6 個 i32（值、最小、最大、fuzz、flat、解析度）；
+  最大值換成螢幕像素再做下面的座標轉換。讀不到時當成跟螢幕像素一樣。
+
 ## 觸控與手寫筆
 
-- 觸控面板是 Elan，事件裝置 `/dev/input/by-path/platform-2-0010-event`（找不到時用 `/dev/input/event1`）。
+- 觸控面板是 Elan（裝置怎麼找見上一節）。
 - Linux multi-touch protocol B：`ABS_MT_TRACKING_ID`（0x39，-1 表示離開）、`ABS_MT_POSITION_X`（0x35）、`ABS_MT_POSITION_Y`（0x36）、
   `ABS_MT_PRESSURE`（0x3a）、`ABS_MT_TOOL_TYPE`（0x37：0 手指、1 筆），每組以 `EV_SYN`／`SYN_REPORT` 結束。
   面板只在數值改變時送事件，沒送的欄位沿用上一組的值。
@@ -76,4 +87,5 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
   `/usr/local/Kobo/nickel -platform kobo -skipFontLoad`，再 `udevadm trigger`。開機動畫是 `/etc/init.d/on-animator.sh`。
 - 休眠：寫 `1` 到 `/sys/power/state-extended`，等 2 秒、`sync`，寫 `mem` 到 `/sys/power/state`（醒來後才返回），
   再寫 `0` 到 `/sys/power/state-extended`。
+- 離開：電源鍵按住 3 秒以上再放開（不靠觸控）。整台沒反應時按住電源鍵約 20 秒會強制關機，開機後回到 Nickel。
 - 時區：時鐘用 `/etc/localtime`（尚未在實機確認是否等於 Nickel 裡設定的時區）。

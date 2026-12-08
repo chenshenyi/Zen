@@ -38,7 +38,7 @@ mise run sim -- --library build/library --out build/out 腳本.txt
 |---|---|
 | `tap x y`、`hold x y` | 點一下、長按 |
 | `swipe x1 y1 x2 y2` | 滑動 |
-| `press forward\|backward\|power` | 翻頁鍵、電源鍵 |
+| `press forward\|backward\|power [秒]` | 翻頁鍵、電源鍵；可指定按住幾秒（電源鍵按住 3 秒以上是離開） |
 | `draw x1 y1 x2 y2 …` | 手寫筆畫一筆；`erase …` 按著橡皮擦鍵畫過去 |
 | `wait 秒` | 時間往前走 |
 | `shot 名稱` | 存 `<輸出>/名稱.png`；`shot-asleep 名稱` 存最後一次休眠時的螢幕 |
@@ -51,7 +51,7 @@ mise run sim -- --library build/library --out build/out 腳本.txt
 
 - 裝置上的檔案：`/mnt/onboard/.adds/zen/`（`zen`、`zen.sh`、`fonts/`、`LICENSE`，以及 Zen 自己寫的資料，見 `formats.md`），
   NickelMenu 的項目在 `/mnt/onboard/.adds/nm/zen`。`mise run kobo` 只新增或覆蓋這些檔，不刪裝置上的任何東西。
-- `zen.sh`（`packaging/kobo/`）停掉 Nickel 與 Wi-Fi、執行 Zen，結束後重新開機或把 Nickel 開回來；輸出在 `.adds/zen/zen.log`。
+- `zen.sh`（`packaging/kobo/`）停掉 Nickel 與 Wi-Fi、執行 Zen，結束後重新開機或把 Nickel 開回來；輸出在 `.adds/zen/zen.log`，含選到的輸入裝置、觸控面板範圍與開頭 60 筆觸控事件（實機除錯用）。
 - 硬體介面（螢幕的 ioctl、觸控與按鍵、前光、電池、休眠）記在 `hardware.md`。還沒在實機確認的：時鐘的時區、橫式時翻頁鍵要不要對調。
 
 ## 程式結構
@@ -65,7 +65,7 @@ mise run sim -- --library build/library --out build/out 腳本.txt
 | `app` | `App`：畫面堆疊、指令、重畫與差異更新；`Platform` 介面 |
 | `ui` | 書庫首頁、閱讀畫面（EPUB／PDF、目錄、手寫筆）、選單與對話框、共用元件 |
 | `input` | 觸控、筆、按鍵的事件型別 |
-| `device` | 原始輸入事件的解碼（各平台都編譯、有測試）；`device::kobo` 只在 Linux 編譯：螢幕、輸入執行緒、前光、電池、時鐘、休眠 |
+| `device` | 依功能找輸入裝置、原始輸入事件的解碼（各平台都編譯、有測試）；`device::kobo` 只在 Linux 編譯：螢幕、輸入執行緒、前光、電池、時鐘、休眠 |
 | `sim` | 模擬器、操作腳本、合成的書庫 |
 
 畫面更新：每次重畫整張畫布，跟螢幕上的內容比對出變動的矩形，只送那一塊；疊加的選單與對話框關掉時用一般更新，

@@ -96,10 +96,14 @@ fn step(
                 Some("power") => Button::Power,
                 other => return Err(format!("不認得的按鍵 {other:?}")),
             };
+            let held = match arguments.get(1) {
+                Some(word) => word.parse().map_err(|_ignored| format!("按住的秒數不是數字：{word}"))?,
+                None => TAP,
+            };
             let time = app.platform().elapsed;
             app.input(Input::Button { button, pressed: true, time });
-            advance(app, TAP);
-            app.input(Input::Button { button, pressed: false, time: time + TAP });
+            advance(app, held);
+            app.input(Input::Button { button, pressed: false, time: time + held });
         }
         "wait" => {
             let seconds: f64 = arguments.first().and_then(|word| word.parse().ok()).ok_or("wait 要秒數")?;
@@ -170,7 +174,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::app::{Context, Platform};
+    use crate::app::{Context, Outcome, Platform};
     use crate::data::settings::{Settings, SortKey};
     use crate::document::pdf;
     use crate::render::text::Font;
@@ -221,6 +225,18 @@ mod tests {
         assert!(ink().contains("points"), "{}", ink());
         run(&mut app, "erase 650 650 650 650\n", temporary.path()).unwrap();
         assert!(!ink().contains("points"), "擦掉了：{}", ink());
+    }
+
+    #[test]
+    fn power_sleeps_on_a_short_press_and_exits_when_held() {
+        let temporary = tempfile::tempdir().unwrap();
+        let library = temporary.path().join("書庫");
+        fs::create_dir_all(&library).unwrap();
+        let mut app = app(library, temporary.path().to_path_buf());
+        run(&mut app, "press power\n", temporary.path()).unwrap();
+        assert_eq!((app.platform().suspended, app.outcome()), (1, None));
+        run(&mut app, "press power 3.5\n", temporary.path()).unwrap();
+        assert_eq!((app.platform().suspended, app.outcome()), (1, Some(Outcome::Exit)));
     }
 
     #[test]

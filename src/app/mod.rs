@@ -12,7 +12,7 @@ pub use platform::{Platform, Status};
 pub use screen::{Action, Command, Refresh, Screen};
 
 use crate::input::gesture::{Gesture, Recognizer};
-use crate::input::{Button, Input};
+use crate::input::{Button, Input, Seconds};
 use crate::render::graphics::Canvas;
 
 /// App 結束的方式
@@ -22,6 +22,9 @@ pub enum Outcome {
     Exit,
     Reboot,
 }
+
+/// 電源鍵按住超過這麼久（秒）才放開：離開 Zen、回到 Kobo 原本的系統（不靠觸控也能離開）
+pub const EXIT_HOLD: Seconds = 3.0;
 
 /// 直接畫在畫布上的整頁（休眠畫面）
 pub type Painter = fn(&mut Canvas, &Context);
@@ -39,6 +42,8 @@ pub struct App<P: Platform> {
     outcome: Option<Outcome>,
     /// 休眠前畫的頁；沒有就讓螢幕停在目前的內容
     sleep_screen: Option<Painter>,
+    /// 電源鍵按下的時間
+    power_since: Option<Seconds>,
 }
 
 impl<P: Platform> App<P> {
@@ -55,6 +60,7 @@ impl<P: Platform> App<P> {
             recognizer: Recognizer::default(),
             outcome: None,
             sleep_screen: None,
+            power_since: None,
         };
         app.redraw(Refresh::Full);
         app
@@ -88,8 +94,12 @@ impl<P: Platform> App<P> {
 
     /// 送進一個原始輸入事件
     pub fn input(&mut self, input: Input) {
+        if let Input::Button { button: Button::Power, pressed, time } = input {
+            self.power(pressed, time);
+            return;
+        }
         let Some(gesture) = self.recognizer.feed(input) else { return };
-        if let Gesture::Button { button: Button::Power | Button::Cover, pressed } = gesture {
+        if let Gesture::Button { button: Button::Cover, pressed } = gesture {
             if !pressed {
                 self.suspend();
             }
@@ -98,6 +108,20 @@ impl<P: Platform> App<P> {
         let Some(top) = self.stack.last_mut() else { return };
         let commands = top.handle(gesture, &mut self.context, &mut self.canvas);
         self.run(commands);
+    }
+
+    /// 電源鍵：短按放開時休眠，按住 `EXIT_HOLD` 以上放開時離開
+    fn power(&mut self, pressed: bool, time: Seconds) {
+        if pressed {
+            self.power_since = Some(time);
+            return;
+        }
+        let held = self.power_since.take().map_or(0.0, |since| time - since);
+        if held >= EXIT_HOLD {
+            self.outcome = Some(Outcome::Exit);
+        } else {
+            self.suspend();
+        }
     }
 
     /// 定時呼叫：時鐘或電量變了就重畫狀態列
