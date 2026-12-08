@@ -185,34 +185,8 @@ impl Screen for Home {
                 self.page = 0;
                 vec![Command::Redraw(Refresh::Partial)]
             }
-            Action::ShowFilter => {
-                let current = &context.settings.filter;
-                let mut choices = vec![("不篩選".to_owned(), Action::Filter(Filter::default()))];
-                choices.extend(
-                    context
-                        .library
-                        .fields
-                        .iter()
-                        .map(|field| (field.name.clone(), Action::PickFilterField(field.name.clone()))),
-                );
-                let selected = if current.is_active() {
-                    choices.iter().position(|(name, _)| *name == current.field)
-                } else {
-                    Some(0)
-                };
-                vec![Command::Push(Box::new(Contents::choices("篩選", choices, selected)))]
-            }
-            Action::PickFilterField(field) => {
-                let current = &context.settings.filter;
-                let mut choices = vec![("全部".to_owned(), Action::Filter(Filter::default()))];
-                choices.extend(order::values_of(&context.library, &field).into_iter().map(|(value, count)| {
-                    let filter = Filter { field: field.clone(), value: value.clone() };
-                    (format!("{value}（{count}）"), Action::Filter(filter))
-                }));
-                let chosen = Action::Filter(current.clone());
-                let selected = choices.iter().position(|(_, choice)| *choice == chosen);
-                vec![Command::Push(Box::new(Contents::choices(&field, choices, selected)))]
-            }
+            Action::ShowFilter => vec![filter_fields(context)],
+            Action::PickFilterField(field) => vec![filter_values(context, &field)],
             Action::ShowLight => vec![Command::Push(Box::new(LightDialog::default()))],
             Action::RescanLibrary => {
                 context.rescan();
@@ -230,7 +204,33 @@ impl Screen for Home {
             | Action::ShowContents
             | Action::GoToEntry(_)
             | Action::FontSize(_)
-            | Action::ShowFontSizes => Vec::new(),
+            | Action::ShowFontSizes
+            | Action::Handwriting => Vec::new(),
         }
     }
+}
+
+/// 篩選的第一層：選一個欄位
+fn filter_fields(context: &Context) -> Command {
+    let current = &context.settings.filter;
+    let mut choices = vec![("不篩選".to_owned(), Action::Filter(Filter::default()))];
+    choices.extend(
+        context.library.fields.iter().map(|field| (field.name.clone(), Action::PickFilterField(field.name.clone()))),
+    );
+    let selected =
+        if current.is_active() { choices.iter().position(|(name, _)| *name == current.field) } else { Some(0) };
+    Command::Push(Box::new(Contents::choices("篩選", choices, selected)))
+}
+
+/// 篩選的第二層：這個欄位出現過的值
+fn filter_values(context: &Context, field: &str) -> Command {
+    let current = &context.settings.filter;
+    let mut choices = vec![("全部".to_owned(), Action::Filter(Filter::default()))];
+    choices.extend(order::values_of(&context.library, field).into_iter().map(|(value, count)| {
+        let filter = Filter { field: field.to_owned(), value: value.clone() };
+        (format!("{value}（{count}）"), Action::Filter(filter))
+    }));
+    let chosen = Action::Filter(current.clone());
+    let selected = choices.iter().position(|(_, choice)| *choice == chosen);
+    Command::Push(Box::new(Contents::choices(field, choices, selected)))
 }

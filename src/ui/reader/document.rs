@@ -31,6 +31,8 @@ pub enum Inked {
     Painted(Rect),
     /// 擦掉了筆畫，要整頁重畫
     Erased,
+    /// 抬筆：這一筆的範圍用灰階重畫一次（快速模式只有黑白，筆畫邊緣與底下的頁面要補回灰階）
+    Finished(Rect),
 }
 
 pub trait Document: fmt::Debug {
@@ -59,6 +61,11 @@ pub trait Document: fmt::Debug {
 
     /// 頁面要不要佔滿整個螢幕（PDF 本身有留白，不再加邊界）
     fn full_bleed(&self) -> bool {
+        false
+    }
+
+    /// 能不能用手寫筆寫（有「手寫模式」按鈕）
+    fn inks(&self) -> bool {
         false
     }
 

@@ -19,6 +19,8 @@ pub struct Context {
     pub status: Status,
     /// 現在的 Unix 時間（秒），每次重畫前更新
     pub now: u64,
+    /// 手寫模式：只收手寫筆，觸控完全不理，按翻頁鍵結束（App 管）
+    pub handwriting: bool,
 }
 
 impl Context {
@@ -31,7 +33,16 @@ impl Context {
             Settings::default()
         });
         let library = Library::load(&paths);
-        Self { settings, paths, library, font, icons: Icons::default(), status: Status::default(), now }
+        Self {
+            settings,
+            paths,
+            library,
+            font,
+            icons: Icons::default(),
+            status: Status::default(),
+            now,
+            handwriting: false,
+        }
     }
 
     pub fn save_settings(&self) {

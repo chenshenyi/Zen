@@ -31,4 +31,6 @@ pub trait Platform {
     fn now(&self) -> Seconds;
     /// 休眠，喚醒後才返回
     fn suspend(&mut self);
+    /// 手寫模式：螢幕驅動改用手寫的快速更新（只對黑白快速模式有效）
+    fn set_handwriting(&mut self, _on: bool) {}
 }

@@ -43,6 +43,8 @@ pub struct Kobo {
     rotation: Arc<AtomicU8>,
     light: Light,
     inputs: Receiver<Input>,
+    /// 驅動的手寫模式開著
+    handwriting: bool,
 }
 
 /// 設定的方向（0 直式，順時針）換成驅動的旋轉值
@@ -58,7 +60,7 @@ impl Kobo {
         let rotation = Arc::new(AtomicU8::new(driver_rotation(0)));
         let (sender, inputs) = mpsc::channel();
         input::spawn(&sender, &rotation, (signed(display.width), signed(display.height)));
-        Ok(Self { display, rotation, light: Light::default(), inputs })
+        Ok(Self { display, rotation, light: Light::default(), inputs, handwriting: false })
     }
 
     /// 醒來後一小段時間內的輸入都丟掉，回傳其中有沒有使用者叫醒的動作；叫醒的電源鍵還按著就等它放開
@@ -112,9 +114,29 @@ impl Platform for Kobo {
         }
     }
 
+    /// 手寫模式開著時只送黑白快速更新；灰階更新（例如抬筆後把筆跡重畫成灰階）先關手寫模式、送出、再打開，
+    /// 而且不等它畫完，免得卡住下一筆。手寫模式裡夾著別的更新會讓驅動卡死、被看門狗重開機（docs/hardware.md）
     fn present(&mut self, canvas: &Canvas, rect: Rect, refresh: Refresh) {
         let rotation = self.rotation.load(Ordering::Relaxed);
-        self.display.present(canvas, rect, refresh, rotation);
+        if self.handwriting && refresh != Refresh::Fast {
+            self.display.set_handwriting(false);
+            self.display.present(canvas, rect, refresh, rotation, false);
+            self.display.set_handwriting(true);
+        } else {
+            self.display.present(canvas, rect, refresh, rotation, !self.handwriting);
+        }
+    }
+
+    fn set_handwriting(&mut self, on: bool) {
+        if on == self.handwriting {
+            return;
+        }
+        if on {
+            power::online_second_core();
+        }
+        self.display.set_handwriting(on);
+        self.handwriting = on;
+        warn(if on { "手寫模式：開" } else { "手寫模式：關" });
     }
 
     fn rotate(&mut self, rotation: u8) {
@@ -140,6 +162,7 @@ impl Platform for Kobo {
     }
 
     fn suspend(&mut self) {
+        self.set_handwriting(false);
         while self.inputs.try_recv().is_ok() {}
         power::prepare_suspend(self.light);
         thread::sleep(SETTLE);

@@ -41,7 +41,8 @@ pub struct PdfDocument {
     /// 目前這頁畫在螢幕上的位置
     placed: Rect,
     ink: Ink,
-    stroke: Option<(Stroke, Point)>,
+    /// 正在寫的一筆：筆畫、上一個點、到目前畫過的範圍
+    stroke: Option<(Stroke, Point, Rect)>,
     /// 大綱（目錄）
     outline: Vec<OutlineEntry>,
 }
@@ -177,6 +178,11 @@ impl Document for PdfDocument {
         for stroke in &strokes {
             self.draw_stroke(canvas, stroke);
         }
+        // 寫到一半時整頁重畫（例如狀態列的時鐘）也要畫出正在寫的這一筆，不然會從螢幕上消失
+        if let Some((stroke, _, _)) = &self.stroke {
+            let stroke = stroke.clone();
+            self.draw_stroke(canvas, &stroke);
+        }
         self.prefetch(self.page + 1, bounds);
     }
 
@@ -235,6 +241,10 @@ impl Document for PdfDocument {
         true
     }
 
+    fn inks(&self) -> bool {
+        true
+    }
+
     fn pen(&mut self, pen: Pen, canvas: &mut Canvas, context: &Context) -> Inked {
         if pen.erase {
             let aspect = f32_from_i32(self.placed.height()) / f32_from_i32(self.placed.width().max(1));
@@ -256,27 +266,27 @@ impl Document for PdfDocument {
                 let stroke = Stroke { width, points: vec![self.normalize(pen.point)] };
                 let at = [f32_from_i32(pen.point.x), f32_from_i32(pen.point.y)];
                 let painted = segment(canvas, at, at, context.settings.pen_width, BLACK);
-                self.stroke = Some((stroke, pen.point));
+                self.stroke = Some((stroke, pen.point, painted));
                 Inked::Painted(painted)
             }
             Phase::Move => {
-                let Some(last) = self.stroke.as_ref().map(|(_, last)| *last) else { return Inked::Nothing };
+                let Some(last) = self.stroke.as_ref().map(|(_, last, _)| *last) else { return Inked::Nothing };
                 let normalized = self.normalize(pen.point);
                 let from = [f32_from_i32(last.x), f32_from_i32(last.y)];
                 let to = [f32_from_i32(pen.point.x), f32_from_i32(pen.point.y)];
                 let painted = segment(canvas, from, to, context.settings.pen_width, BLACK);
-                if let Some((stroke, previous)) = self.stroke.as_mut() {
+                if let Some((stroke, previous, area)) = self.stroke.as_mut() {
                     stroke.points.push(normalized);
                     *previous = pen.point;
+                    *area = area.union(painted);
                 }
                 Inked::Painted(painted)
             }
             Phase::Up => {
-                if let Some((stroke, _)) = self.stroke.take() {
-                    self.ink.add(self.page_number(), stroke);
-                    self.save_ink();
-                }
-                Inked::Nothing
+                let Some((stroke, _, area)) = self.stroke.take() else { return Inked::Nothing };
+                self.ink.add(self.page_number(), stroke);
+                self.save_ink();
+                Inked::Finished(area)
             }
         }
     }

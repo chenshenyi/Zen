@@ -25,7 +25,7 @@ use crate::render::graphics::Canvas;
 use crate::render::icons::Icon;
 use crate::ui::overlays::menu::{Menu, MenuItem};
 use crate::ui::overlays::notice::Notice;
-use crate::ui::theme::{BAR_HEIGHT, GRAY, SMALL_SIZE};
+use crate::ui::theme::{BAR_HEIGHT, BLACK, GRAY, SMALL_SIZE};
 use crate::ui::widgets::bar::top_bar;
 use crate::ui::widgets::hits::Hits;
 use crate::ui::widgets::text::{Align, label};
@@ -34,6 +34,8 @@ use crate::ui::widgets::text::{Align, label};
 const FOOTER: i32 = 84;
 /// 頁面上方的留白
 const TOP_MARGIN: i32 = 72;
+/// 手寫模式時頁尾左邊的提示
+const HANDWRITING_HINT: &str = "手寫模式：觸控關閉，按翻頁鍵結束";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Target {
@@ -41,6 +43,7 @@ enum Target {
     Contents,
     Bookmark,
     FontSize,
+    Handwriting,
 }
 
 #[derive(Debug)]
@@ -155,6 +158,10 @@ impl Reader {
                 self.save(context);
                 vec![Command::Redraw(Refresh::Fast)]
             }
+            Target::Handwriting => {
+                self.chrome = false;
+                vec![Command::Act(Action::Handwriting)]
+            }
             Target::FontSize => {
                 let items = FONT_SIZES
                     .iter()
@@ -180,9 +187,13 @@ impl Reader {
         let percent = (self.document.fraction() * 100.0).clamp(0.0, 100.0);
         let right = format!("{}　{}%", self.document.location(), round(percent.floor()));
         let width = label(canvas, &context.font, &right, footer, (SMALL_SIZE, GRAY, Align::Right));
+        let left = footer.split_right(width + margin).0;
+        if context.handwriting {
+            label(canvas, &context.font, HANDWRITING_HINT, left, (SMALL_SIZE, BLACK, Align::Left));
+            return;
+        }
         let chapter = self.document.current_entry().and_then(|at| self.document.contents().into_iter().nth(at));
         if let Some(entry) = chapter {
-            let left = footer.split_right(width + margin).0;
             label(canvas, &context.font, &entry.title, left, (SMALL_SIZE, GRAY, Align::Left));
         }
     }
@@ -202,8 +213,12 @@ impl Screen for Reader {
         self.draw_footer(canvas, context);
         if self.chrome {
             let bookmark = if self.bookmarked(context).is_some() { Icon::BookmarkFilled } else { Icon::Bookmark };
-            let buttons =
-                [(Icon::Contents, Target::Contents), (bookmark, Target::Bookmark), (Icon::TextSize, Target::FontSize)];
+            let mut buttons = vec![(Icon::Contents, Target::Contents), (bookmark, Target::Bookmark)];
+            buttons.push(if self.document.inks() {
+                (Icon::Pen, Target::Handwriting)
+            } else {
+                (Icon::TextSize, Target::FontSize)
+            });
             let bar = self.screen.split_top(BAR_HEIGHT).0;
             top_bar(canvas, context, bar, (Some(Target::Back), &self.title), &buttons, &mut self.hits);
         }
@@ -239,6 +254,7 @@ impl Screen for Reader {
                     Inked::Nothing => Vec::new(),
                     Inked::Painted(rect) => vec![Command::Painted(rect, Refresh::Fast)],
                     Inked::Erased => vec![Command::Redraw(Refresh::Partial)],
+                    Inked::Finished(rect) => vec![Command::Painted(rect, Refresh::Partial)],
                 }
             }
             Gesture::Button { button: Button::Eraser, pressed } => {
@@ -283,7 +299,8 @@ impl Screen for Reader {
             | Action::Open(_)
             | Action::Exit
             | Action::Reboot
-            | Action::ShowFontSizes => Vec::new(),
+            | Action::ShowFontSizes
+            | Action::Handwriting => Vec::new(),
         }
     }
 }

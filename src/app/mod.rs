@@ -30,6 +30,9 @@ pub const EXIT_HOLD: Seconds = 3.0;
 /// 點擊、滑動與翻頁鍵之間至少隔這麼久（秒）；更快的丟掉，不排隊
 pub const TAP_INTERVAL: Seconds = 0.25;
 
+/// 手寫筆最後一次碰到螢幕後這麼久（秒）內的觸控丟掉：寫字時手掌壓在螢幕上不會翻頁、叫出選單
+pub const PALM_GUARD: Seconds = 0.6;
+
 /// 直接畫在畫布上的整頁（休眠畫面）
 pub type Painter = fn(&mut Canvas, &Context);
 
@@ -55,6 +58,8 @@ pub struct App<P: Platform> {
     /// 一批輸入處理中：畫好的區域先合併，整批處理完才送一次（`inputs`）
     batching: bool,
     deferred: Option<(Rect, Refresh)>,
+    /// 這個時間以前的觸控丟掉（手寫筆剛用過）
+    palm_until: Seconds,
 }
 
 /// 要限制間隔的手勢：點擊、長按、滑動、翻頁鍵放開（畫面在放開時翻頁；手寫筆、橡皮擦不限）
@@ -85,6 +90,7 @@ impl<P: Platform> App<P> {
             ready_at: Seconds::NEG_INFINITY,
             batching: false,
             deferred: None,
+            palm_until: Seconds::NEG_INFINITY,
         };
         app.redraw(Refresh::Full);
         app
@@ -134,9 +140,22 @@ impl<P: Platform> App<P> {
 
     /// 送進一個原始輸入事件
     pub fn input(&mut self, input: Input) {
-        if let Input::Button { button: Button::Power, pressed, time } = input {
-            self.power(pressed, time);
-            return;
+        match input {
+            Input::Button { button: Button::Power, pressed, time } => {
+                self.power(pressed, time);
+                return;
+            }
+            Input::Pen { time, .. } => self.palm_until = time + PALM_GUARD,
+            // 手寫模式完全不理觸控；平常筆剛用過時也不理（手掌）
+            Input::Touch { time, .. } if self.context.handwriting || time < self.palm_until => return,
+            // 手寫模式中按翻頁鍵：結束手寫模式，不翻頁（電源鍵、皮套照常休眠，休眠也會結束手寫模式）
+            Input::Button { button: Button::Forward | Button::Backward, pressed, .. } if self.context.handwriting => {
+                if !pressed {
+                    self.set_handwriting(false);
+                }
+                return;
+            }
+            Input::Touch { .. } | Input::Button { .. } | Input::Orientation(_) => {}
         }
         let time = input.time();
         let Some(gesture) = self.recognizer.feed(input) else { return };
@@ -172,6 +191,17 @@ impl<P: Platform> App<P> {
         } else {
             self.suspend();
         }
+    }
+
+    /// 開關手寫模式：螢幕驅動跟著切換，重畫頁尾的提示
+    fn set_handwriting(&mut self, on: bool) {
+        if self.context.handwriting == on {
+            return;
+        }
+        self.context.handwriting = on;
+        self.platform.set_handwriting(on);
+        self.recognizer = Recognizer::default();
+        self.redraw(Refresh::Partial);
     }
 
     /// 定時呼叫：時鐘或電量變了就重畫狀態列
@@ -255,6 +285,11 @@ impl<P: Platform> App<P> {
                 self.outcome = Some(Outcome::Reboot);
                 Some(Refresh::Partial)
             }
+            Action::Handwriting => {
+                self.context.handwriting = true;
+                self.platform.set_handwriting(true);
+                Some(Refresh::Partial)
+            }
             Action::Sort(_)
             | Action::ShowFilter
             | Action::PickFilterField(_)
@@ -270,6 +305,11 @@ impl<P: Platform> App<P> {
     }
 
     fn suspend(&mut self) {
+        // 休眠前結束手寫模式（醒來是一般模式）
+        if self.context.handwriting {
+            self.context.handwriting = false;
+            self.platform.set_handwriting(false);
+        }
         if let Some(painter) = self.sleep_screen {
             self.canvas.fill(u8::MAX);
             painter(&mut self.canvas, &self.context);

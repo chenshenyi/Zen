@@ -51,7 +51,7 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 
 - 裝置上的程式：`/mnt/onboard/.adds/zen/`（`zen`、`zen.sh`、`fonts/`、`LICENSE`），NickelMenu 的項目在 `/mnt/onboard/.adds/nm/zen`。
   `mise run kobo` 只新增或覆蓋這些檔，不刪裝置上的任何東西。設定、書與書目照 XDG 放在 `/mnt/onboard` 底下（`formats.md`）。
-- `zen.sh`（`packaging/kobo/`）停掉 Nickel 與 Wi-Fi、執行 Zen，結束後重新開機或把 Nickel 開回來；輸出在 `.local/state/zen/zen.log`（上一次的改名成 `zen.log.old`），含選到的輸入裝置、觸控面板範圍、開頭 20 筆觸控事件、
+- `zen.sh`（`packaging/kobo/`）停掉 Nickel 與 Wi-Fi、執行 Zen，結束後重新開機或把 Nickel 開回來；輸出在 `.local/state/zen/zen.log`（上一次的改名成 `zen.log.old`），含選到的輸入裝置、觸控面板範圍、開頭 20 筆觸控事件、第一次出現筆之後的 80 筆原始事件、手寫模式的開關與在線上的核心、
   所有電源裝置與選到的電池、每次休眠與醒來的 `wakeup_count`／`pm_wakeup_irq` 與醒來後收到的輸入（實機除錯用）。
   每寫一行就 `fsync`：強制關機時沒寫回的檔案在 FAT 上會變成別的檔案的舊資料。
 - 硬體介面（螢幕的 ioctl、觸控與按鍵、前光、電池、休眠）記在 `hardware.md`。還沒在實機確認的：時鐘的時區、橫式時翻頁鍵要不要對調。
@@ -79,3 +79,8 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 點擊節流：點擊、長按、滑動與翻頁鍵（放開時）兩次之間至少隔 `TAP_INTERVAL`（0.25 秒），而且發生時間早於上一次處理完的
 （處理中進來排隊的）直接丟掉，點太快不會累積成一串延遲。比較用的時間是事件本身的時間與 `Platform::now`（Kobo 上都是
 `CLOCK_REALTIME`）。手寫筆、橡皮擦、電源鍵不受限制。
+
+手寫筆：筆最後一次碰到螢幕後 `PALM_GUARD`（0.6 秒）內的觸控丟掉（手掌）。PDF 的上方列有筆的按鈕，按下進入手寫模式
+（`Context::handwriting`）：觸控完全不理，按翻頁鍵結束（那一下不翻頁），休眠也會結束；螢幕驅動同時切到手寫模式
+（`Platform::set_handwriting`，見 `hardware.md`「手寫模式」）。抬筆時那一筆的範圍用灰階重畫一次（`Inked::Finished`），
+補回快速模式畫不出的灰階；寫到一半整頁重畫時也畫出正在寫的那一筆。

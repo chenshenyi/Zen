@@ -285,6 +285,77 @@ mod tests {
         assert_eq!(sent[0].1, Refresh::Fast);
     }
 
+    /// 打開一份 PDF、叫出上方列、按最右邊的筆：進入手寫模式
+    fn handwriting(root: &Path) -> App<Simulator> {
+        let library = Paths::under(root).books;
+        fs::create_dir_all(&library).unwrap();
+        fs::write(library.join("講義.pdf"), pdf::sample(3)).unwrap();
+        let mut app = app(root);
+        run(&mut app, "tap 700 200\ntap 720 900\ntap 1374 66\n", root).unwrap();
+        app
+    }
+
+    #[test]
+    fn handwriting_mode_ignores_touch_until_a_page_key_is_pressed() {
+        let temporary = tempfile::tempdir().unwrap();
+        let mut app = handwriting(temporary.path());
+        assert!(app.context().handwriting && app.platform().handwriting, "按筆進入手寫模式，螢幕驅動跟著切換");
+        let before = app.platform().presents.len();
+        // 點右邊（平常會翻頁）、點中間（平常叫出上方列）：都不理
+        run(&mut app, "tap 1300 900\ntap 720 900\n", temporary.path()).unwrap();
+        assert_eq!(app.platform().presents.len(), before, "觸控完全不理");
+        run(&mut app, "draw 400 600 900 700\n", temporary.path()).unwrap();
+        let sent = &app.platform().presents[before..];
+        assert!(sent.iter().any(|(_, refresh)| *refresh == Refresh::Fast), "寫的時候用快速模式：{sent:?}");
+        assert_eq!(sent.last().map(|(_, refresh)| *refresh), Some(Refresh::Partial), "抬筆後用灰階補一次：{sent:?}");
+        let page = app.context().library.progress.values().next().and_then(|progress| progress.position);
+        run(&mut app, "press forward\n", temporary.path()).unwrap();
+        assert!(!app.context().handwriting && !app.platform().handwriting, "按翻頁鍵結束手寫模式");
+        let after = app.context().library.progress.values().next().and_then(|progress| progress.position);
+        assert_eq!(after, page, "結束手寫模式的那一下不翻頁");
+        let shown = app.platform().presents.len();
+        run(&mut app, "tap 720 900\n", temporary.path()).unwrap();
+        assert!(app.platform().presents.len() > shown, "觸控恢復");
+    }
+
+    #[test]
+    fn sleeping_ends_handwriting_mode() {
+        let temporary = tempfile::tempdir().unwrap();
+        let mut app = handwriting(temporary.path());
+        run(&mut app, "press power\n", temporary.path()).unwrap();
+        assert!(!app.context().handwriting && !app.platform().handwriting);
+    }
+
+    #[test]
+    fn touches_right_after_the_pen_are_treated_as_a_palm() {
+        let temporary = tempfile::tempdir().unwrap();
+        let library = Paths::under(temporary.path()).books;
+        fs::create_dir_all(&library).unwrap();
+        fs::write(library.join("講義.pdf"), pdf::sample(3)).unwrap();
+        let mut app = app(temporary.path());
+        run(&mut app, "tap 700 200\ndraw 400 600 900 700\n", temporary.path()).unwrap();
+        let before = app.platform().presents.len();
+        run(&mut app, "tap 1300 900\n", temporary.path()).unwrap();
+        assert_eq!(app.platform().presents.len(), before, "筆剛離開時的點擊當成手掌");
+        run(&mut app, "wait 1\ntap 1300 900\n", temporary.path()).unwrap();
+        assert!(app.platform().presents.len() > before, "過一會兒就照常翻頁");
+    }
+
+    #[test]
+    fn a_redraw_in_the_middle_of_a_stroke_keeps_it_on_screen() {
+        let temporary = tempfile::tempdir().unwrap();
+        let library = Paths::under(temporary.path()).books;
+        fs::create_dir_all(&library).unwrap();
+        fs::write(library.join("講義.pdf"), pdf::sample(2)).unwrap();
+        let mut app = app(temporary.path());
+        run(&mut app, "tap 700 200\n", temporary.path()).unwrap();
+        let pen = |phase, x, time| Input::Pen { phase, point: Point::new(x, 700), pressure: 0.5, time };
+        app.input(pen(Phase::Down, 400, 20.0));
+        app.input(pen(Phase::Move, 800, 20.1));
+        app.redraw(Refresh::Partial);
+        assert!(app.platform().display().pixel(600, 700) < 128, "重畫後還看得到寫到一半的線");
+    }
+
     #[test]
     fn script_errors_name_the_line() {
         let temporary = tempfile::tempdir().unwrap();

@@ -32,6 +32,10 @@ const POWER: [&str; 3] = [
 const KEYS: [u16; 5] = [193, 194, 116, 59, 35];
 /// 開頭這麼多筆觸控事件寫進記錄檔（實機除錯用）
 const LOGGED_EVENTS: usize = 20;
+/// 第一次出現筆之後，這麼多筆原始事件寫進記錄檔（看懸停、壓力怎麼回報）
+const LOGGED_PEN_EVENTS: usize = 80;
+const TOOL_TYPE: u16 = 0x37;
+const TOOL_PEN: i32 = 1;
 /// 觸控執行緒最久等多久醒來一次（毫秒）
 const WAKE_MILLISECONDS: i32 = 100;
 
@@ -119,6 +123,8 @@ pub fn spawn(sender: &Sender<Input>, rotation: &Arc<AtomicU8>, portrait: (i32, i
             let mut touches = Touches::default();
             let mut output = Vec::new();
             let mut logged = 0;
+            // 還要記幾筆筆的原始事件；筆出現之前是 None
+            let mut pen_left: Option<usize> = None;
             loop {
                 if wait_readable(&file, WAKE_MILLISECONDS) {
                     let Some(event) = read_event(&mut file) else {
@@ -128,6 +134,13 @@ pub fn spawn(sender: &Sender<Input>, rotation: &Arc<AtomicU8>, portrait: (i32, i
                     if logged < LOGGED_EVENTS {
                         logged += 1;
                         warn(&format!("觸控事件 {} {:#x} {}", event.kind, event.code, event.value));
+                    }
+                    if pen_left.is_none() && event.code == TOOL_TYPE && event.value == TOOL_PEN {
+                        pen_left = Some(LOGGED_PEN_EVENTS);
+                    }
+                    if let Some(left) = pen_left.as_mut().filter(|left| **left > 0) {
+                        *left -= 1;
+                        warn(&format!("筆事件 {:.3} {} {:#x} {}", event.time, event.kind, event.code, event.value));
                     }
                     touches.feed(event, transform(rotation.load(Ordering::Relaxed), portrait, scale), &mut output);
                 } else {

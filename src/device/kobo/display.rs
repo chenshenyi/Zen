@@ -21,6 +21,8 @@ const ION_IOC_FREE: u32 = 0xC004_4901;
 const ION_IOC_MAP: u32 = 0xC008_4902;
 const DISP_EINK_UPDATE2: u32 = 0x0406;
 const DISP_EINK_WAIT_FRAME_SYNC_COMPLETE: u32 = 0x4014;
+/// 驅動的手寫模式：只對 DU、A2 有效，開著時更新拿不到有意義的 frame id（見 docs/hardware.md「手寫模式」）
+const DISP_EINK_SET_NTX_HANDWRITE_ONOFF: u32 = 0x4015;
 const ION_HEAP_CARVEOUT: u32 = 4;
 const PAGE: usize = 4096;
 const FORMAT_8BIT_GRAY: u32 = 0x50;
@@ -230,8 +232,16 @@ impl Display {
         unsafe { slice::from_raw_parts_mut(self.buffer, self.length) }
     }
 
-    /// 把畫布的 `rect` 送到螢幕；`rotation` 是驅動的旋轉值（直式 1）
-    pub fn present(&mut self, canvas: &Canvas, rect: Rect, refresh: Refresh, rotation: u8) {
+    /// 開關驅動的手寫模式；參數跟其他 disp 命令一樣是 7 個 ulong，第一個是開關
+    pub fn set_handwriting(&self, on: bool) {
+        let mut arguments: [c_ulong; 7] = [c_ulong::from(on), 0, 0, 0, 0, 0, 0];
+        if let Err(error) = control(&self.disp, DISP_EINK_SET_NTX_HANDWRITE_ONOFF, &mut arguments) {
+            warn(&error);
+        }
+    }
+
+    /// 把畫布的 `rect` 送到螢幕；`rotation` 是驅動的旋轉值（直式 1）。`wait` 時等灰階更新畫完才返回
+    pub fn present(&mut self, canvas: &Canvas, rect: Rect, refresh: Refresh, rotation: u8, wait: bool) {
         let Some(rect) = rect.intersection(canvas.rect()) else { return };
         let stride = canvas.width();
         if stride * canvas.height() > self.length {
@@ -245,12 +255,12 @@ impl Display {
                 into.copy_from_slice(from);
             }
         }
-        if let Err(error) = self.update(canvas, rect, refresh, rotation) {
+        if let Err(error) = self.update(canvas, rect, refresh, rotation, wait) {
             warn(&error);
         }
     }
 
-    fn update(&self, canvas: &Canvas, rect: Rect, refresh: Refresh, rotation: u8) -> Result<(), String> {
+    fn update(&self, canvas: &Canvas, rect: Rect, refresh: Refresh, rotation: u8, wait: bool) -> Result<(), String> {
         let (width, height) = (u32::try_from(canvas.width()).unwrap_or(0), u32::try_from(canvas.height()).unwrap_or(0));
         let corner = |value: i32| u32::try_from(value).unwrap_or(0);
         let area = AreaInfo {
@@ -294,9 +304,9 @@ impl Display {
             cfa_use: 0,
         };
         control(&self.disp, DISP_EINK_UPDATE2, &mut update)?;
-        if refresh != Refresh::Fast {
-            let mut wait: [c_ulong; 4] = [c_ulong::from(frame_id), 0, 0, 0];
-            control(&self.disp, DISP_EINK_WAIT_FRAME_SYNC_COMPLETE, &mut wait)?;
+        if wait && refresh != Refresh::Fast {
+            let mut frame: [c_ulong; 4] = [c_ulong::from(frame_id), 0, 0, 0];
+            control(&self.disp, DISP_EINK_WAIT_FRAME_SYNC_COMPLETE, &mut frame)?;
         }
         Ok(())
     }
@@ -305,6 +315,8 @@ impl Display {
 impl Drop for Display {
     #[expect(unsafe_code, reason = "解除 mmap")]
     fn drop(&mut self) {
+        // 離開時一定關掉手寫模式，回到 Kobo 原本的系統時驅動是一般狀態
+        self.set_handwriting(false);
         // SAFETY: buffer 與 length 是 open 時 mmap 的結果，之後不再使用
         unsafe {
             libc::munmap(self.buffer.cast::<c_void>(), self.length);

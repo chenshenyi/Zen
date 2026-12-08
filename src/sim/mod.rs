@@ -30,6 +30,8 @@ pub struct Simulator {
     pub suspended: u32,
     /// 最後一次休眠時螢幕上的內容
     pub asleep: Option<Canvas>,
+    /// 螢幕驅動的手寫模式開著
+    pub handwriting: bool,
 }
 
 impl Default for Simulator {
@@ -42,6 +44,7 @@ impl Default for Simulator {
             elapsed: 0.0,
             suspended: 0,
             asleep: None,
+            handwriting: false,
         }
     }
 }
@@ -92,6 +95,10 @@ impl Platform for Simulator {
 
     fn now(&self) -> Seconds {
         self.elapsed
+    }
+
+    fn set_handwriting(&mut self, on: bool) {
+        self.handwriting = on;
     }
 
     fn suspend(&mut self) {

@@ -1,5 +1,5 @@
 //! 輸入事件的解碼（不碰硬體，Mac 上也能測）：Linux `input_event` 的位元組、觸控面板座標轉螢幕座標、
-//! multi-touch protocol B 的觸點追蹤、筆的短暫斷線接回、按鍵代碼。格式見 `docs/hardware.md`。
+//! multi-touch protocol B 的觸點追蹤、筆的懸停與短暫斷線接回、按鍵代碼。格式見 `docs/hardware.md`。
 
 use crate::base::geometry::Point;
 use crate::base::numeric::{f32_from_i32, round};
@@ -95,8 +95,19 @@ struct Slot {
     y: i32,
     tool: i32,
     pressure: i32,
+    /// 這次接觸回報過壓力（沒回報過的面板不能用壓力判斷懸停）
+    pressure_seen: bool,
     active: bool,
     change: Change,
+    /// 筆已經送出「落下」、還沒「抬起」
+    inking: bool,
+}
+
+impl Slot {
+    /// 筆尖真的碰到螢幕：壓力 0 是懸停（筆靠近螢幕但沒碰到，面板照樣回報位置）
+    fn pen_touching(&self) -> bool {
+        self.active && self.change != Change::Lifted && (!self.pressure_seen || self.pressure > 0)
+    }
 }
 
 /// 追蹤觸點；每收到一組（`SYN_REPORT`）就產生手指或筆的事件
@@ -138,7 +149,16 @@ impl Touches {
                     slot.change = Change::Lifted;
                 }
             }
-            ABS_MT_TRACKING_ID => *slot = Slot { id: value, active: true, change: Change::Started, ..*slot },
+            ABS_MT_TRACKING_ID => {
+                *slot = Slot {
+                    id: value,
+                    active: true,
+                    change: Change::Started,
+                    pressure: 0,
+                    pressure_seen: false,
+                    ..*slot
+                };
+            }
             ABS_MT_POSITION_X | ABS_MT_POSITION_Y => {
                 if code == ABS_MT_POSITION_X {
                     slot.x = value;
@@ -150,7 +170,10 @@ impl Touches {
                 }
             }
             ABS_MT_TOOL_TYPE => slot.tool = value,
-            ABS_MT_PRESSURE => slot.pressure = value,
+            ABS_MT_PRESSURE => {
+                slot.pressure = value;
+                slot.pressure_seen = true;
+            }
             _ => {}
         }
     }
@@ -171,16 +194,27 @@ impl Touches {
             let point = transform.apply(slot.x, slot.y);
             let pen = slot.tool == TOOL_PEN;
             let pressure = (f32_from_i32(slot.pressure) / PRESSURE_MAX).clamp(0.0, 1.0);
-            let phase = match slot.change {
-                Change::Lifted => Some(Phase::Up),
-                Change::Started => Some(Phase::Down),
-                Change::Moved if slot.active => Some(Phase::Move),
-                Change::Moved | Change::None => None,
-            };
-            if let Some(phase) = phase {
-                if pen {
+            if pen {
+                // 筆依「碰到沒有」換算：懸停時不畫，壓下去才落筆
+                let touching = slot.pen_touching();
+                let phase = match (slot.inking, touching) {
+                    (false, true) => Some(Phase::Down),
+                    (true, false) => Some(Phase::Up),
+                    (true, true) if slot.change != Change::None => Some(Phase::Move),
+                    (true | false, _) => None,
+                };
+                slot.inking = touching;
+                if let Some(phase) = phase {
                     emit_pen(&mut self.pending_pen_up, phase, point, pressure, time, output);
-                } else {
+                }
+            } else {
+                let phase = match slot.change {
+                    Change::Lifted => Some(Phase::Up),
+                    Change::Started => Some(Phase::Down),
+                    Change::Moved if slot.active => Some(Phase::Move),
+                    Change::Moved | Change::None => None,
+                };
+                if let Some(phase) = phase {
                     output.push(Input::Touch { id: slot.id, phase, point, time });
                 }
             }
@@ -320,6 +354,43 @@ mod tests {
         assert!(matches!(flushed[..], [Input::Pen { phase: Phase::Up, .. }]), "{flushed:?}");
         let far = contact(&mut touches, 3, (900, 900), TOOL_PEN, 2.6);
         assert!(matches!(far[..], [Input::Pen { phase: Phase::Down, .. }]));
+    }
+
+    fn pen_frame(touches: &mut Touches, (x, y): (i32, i32), pressure: i32, time: Seconds) -> Vec<Input> {
+        let mut output = Vec::new();
+        for raw in [
+            event(EV_ABS, ABS_MT_POSITION_X, x, time),
+            event(EV_ABS, ABS_MT_POSITION_Y, y, time),
+            event(EV_ABS, ABS_MT_PRESSURE, pressure, time),
+            event(EV_SYN, SYN_REPORT, 0, time),
+        ] {
+            touches.feed(raw, PORTRAIT, &mut output);
+        }
+        output
+    }
+
+    #[test]
+    fn a_hovering_pen_does_not_ink_until_it_presses() {
+        let mut touches = Touches::default();
+        let mut output = Vec::new();
+        for raw in [
+            event(EV_ABS, ABS_MT_SLOT, 0, 3.0),
+            event(EV_ABS, ABS_MT_TRACKING_ID, 9, 3.0),
+            event(EV_ABS, ABS_MT_TOOL_TYPE, TOOL_PEN, 3.0),
+        ] {
+            touches.feed(raw, PORTRAIT, &mut output);
+        }
+        assert_eq!(pen_frame(&mut touches, (500, 500), 0, 3.0), [], "懸停");
+        assert_eq!(pen_frame(&mut touches, (520, 500), 0, 3.01), [], "懸停中移動");
+        let down = pen_frame(&mut touches, (540, 500), 900, 3.02);
+        assert!(matches!(down[..], [Input::Pen { phase: Phase::Down, .. }]), "{down:?}");
+        let moved = pen_frame(&mut touches, (560, 500), 800, 3.03);
+        assert!(matches!(moved[..], [Input::Pen { phase: Phase::Move, .. }]), "{moved:?}");
+        assert_eq!(pen_frame(&mut touches, (580, 500), 0, 3.04), [], "提起來懸停：先等看看會不會接回");
+        let mut flushed = Vec::new();
+        touches.flush(3.5, &mut flushed);
+        assert!(matches!(flushed[..], [Input::Pen { phase: Phase::Up, .. }]), "{flushed:?}");
+        assert_eq!(pen_frame(&mut touches, (900, 900), 0, 3.6), [], "又懸停，不畫");
     }
 
     #[test]

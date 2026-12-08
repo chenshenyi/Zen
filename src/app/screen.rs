@@ -40,6 +40,8 @@ pub enum Action {
     GoToEntry(usize),
     FontSize(u16),
     ShowFontSizes,
+    /// 進入手寫模式（結束靠實體按鍵，見 `App::input`）
+    Handwriting,
     Exit,
     Reboot,
 }
