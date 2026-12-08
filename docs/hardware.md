@@ -85,6 +85,8 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
 - 讀 `/mnt/onboard/.kobo/version`（逗號分隔，第 6 欄是型號）可以確認是 Sage（383）。
 - Sage 的 Wi-Fi 模組是 `wlan_drv_gen4m`：關閉時結束 `udhcpc`、`wpa_cli -i <介面> terminate`、`ifconfig <介面> down`，
   再寫 `0` 到 `/dev/wmtWifi`（這個模組不卸載）。
+- 重新啟動 Nickel 前把啟動腳本的 stdout／stderr 改到 `/dev/null`：Nickel 會繼承它們，開著 `/mnt/onboard` 上的檔案時
+  接 USB 卸不下儲存空間，Mac 寫的檔 Kobo 看到的是舊的快取（2026-12-08 實測，新裝的執行檔一執行就 Segmentation fault）。
 - 重新啟動 Nickel：`LD_LIBRARY_PATH=/usr/local/Kobo`，在 `/` 底下背景執行 `/usr/local/Kobo/hindenburg` 與
   `/usr/local/Kobo/nickel -platform kobo -skipFontLoad`，再 `udevadm trigger`。開機動畫是 `/etc/init.d/on-animator.sh`。
 - 休眠：寫 `1` 到 `/sys/power/state-extended`，等 2 秒、`sync`，寫 `mem` 到 `/sys/power/state`（醒來後才返回），

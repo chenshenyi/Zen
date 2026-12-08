@@ -51,7 +51,10 @@ if [ -e "$state/.reboot" ]; then
     exit 0
 fi
 
-# 把 Nickel 開回來
+# 把 Nickel 開回來。先把輸出改到 /dev/null：Nickel 與 hindenburg 會繼承這個 shell 的 stdout／stderr，
+# 繼續開著 /mnt/onboard 上的記錄檔的話，之後接 USB 時 Kobo 卸不下儲存空間，Mac 寫進去的檔 Kobo 這邊
+# 還是看到舊的快取（2026-12-08 實測：新裝的 zen 執行檔新舊內容混在一起，一執行就 Segmentation fault）
+exec >/dev/null 2>&1
 export LD_LIBRARY_PATH=/usr/local/Kobo
 cd / || exit 1
 /usr/local/Kobo/hindenburg &
