@@ -251,7 +251,17 @@ fn emit_pen(
     }
 }
 
-/// 按鍵事件；`landscape_flip` 時兩顆翻頁鍵對調（橫拿時跟著手的方向）
+/// 兩顆翻頁鍵要不要對調：`rotation` 是驅動的旋轉值。直式時兩顆鍵在右側、上面那顆（193）往前翻；
+/// 轉向後用觸控同一套座標轉換算出兩顆鍵在畫面上的位置，左邊或上面那顆往前翻、右邊或下面那顆往後翻。
+/// 兩顆鍵沿著面板的 X 軸排（面板 X 對到直式的高，見 `docs/hardware.md`）
+#[must_use]
+pub const fn buttons_flipped(rotation: u8) -> bool {
+    let transform = Transform { rotation, width: 100, height: 100, scale: (1.0, 1.0) };
+    let (upper, lower) = (transform.apply(30, 0), transform.apply(70, 0));
+    (lower.x - upper.x) + (lower.y - upper.y) < 0
+}
+
+/// 按鍵事件；`landscape_flip` 時兩顆翻頁鍵對調（見 `buttons_flipped`）
 #[must_use]
 pub const fn key(event: RawEvent, landscape_flip: bool) -> Option<Input> {
     if event.kind != EV_KEY || event.value == 2 {
@@ -391,6 +401,15 @@ mod tests {
         touches.flush(3.5, &mut flushed);
         assert!(matches!(flushed[..], [Input::Pen { phase: Phase::Up, .. }]), "{flushed:?}");
         assert_eq!(pen_frame(&mut touches, (900, 900), 0, 3.6), [], "又懸停，不畫");
+    }
+
+    #[test]
+    fn page_buttons_follow_the_rotation() {
+        // 驅動的旋轉值：直式 1、倒過來 3、兩個橫式 0 與 2
+        assert!(!buttons_flipped(1), "直式：上面那顆往前翻");
+        assert!(buttons_flipped(3), "倒過來：原本上面那顆跑到下面");
+        assert!(buttons_flipped(0));
+        assert!(!buttons_flipped(2));
     }
 
     #[test]

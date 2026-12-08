@@ -75,7 +75,8 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
 ## 按鍵
 
 - 翻頁鍵在 `/dev/input/by-path/platform-gpio-keys-event`（找不到時 `/dev/input/event0`）：`KEY_BACKWARD` 193、`KEY_FORWARD` 194。
-  直式時 193 是上一頁；轉成橫式的兩個方向之一時兩顆要對調（跟著手持方向）。
+  直式時 193 是上一頁。轉向後用觸控同一套座標轉換算出兩顆鍵在畫面上的位置，左邊或上面那顆是上一頁
+  （`events::buttons_flipped`：驅動旋轉值 0、3 對調，也就是倒過來與其中一個橫式；還沒在實機確認）。
 - 電源鍵在 `/dev/input/by-path/platform-bd71828-pwrkey.6.auto-event`（或 `.4.auto`、無編號的版本）：`KEY_POWER` 116。
 - 皮套磁鐵（睡眠套）：按鍵代碼 59 或 35，按下＝闔上、放開＝打開。
 - 重力感應：`EV_MSC`／`MSC_RAW`，值 0x17～0x1a 依序是直式朝下、直式朝上、橫式向右、橫式向左。

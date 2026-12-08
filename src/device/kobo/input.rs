@@ -16,7 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::base::log::warn;
 use crate::device::discovery::{self, Device};
 use crate::device::events::{
-    ABS_MT_POSITION_X, ABS_MT_POSITION_Y, EVENT_SIZE, RawEvent, Touches, Transform, key, parse, scale,
+    ABS_MT_POSITION_X, ABS_MT_POSITION_Y, EVENT_SIZE, RawEvent, Touches, Transform, buttons_flipped, key, parse, scale,
 };
 use crate::input::Input;
 
@@ -164,8 +164,7 @@ pub fn spawn(sender: &Sender<Input>, rotation: &Arc<AtomicU8>, portrait: (i32, i
         let (sender, rotation) = (sender.clone(), Arc::clone(rotation));
         thread::spawn(move || {
             while let Some(event) = read_event(&mut file) {
-                // 驅動旋轉值 0 是其中一個橫式方向（未在實機確認）
-                let flip = rotation.load(Ordering::Relaxed) == 0;
+                let flip = buttons_flipped(rotation.load(Ordering::Relaxed));
                 if let Some(input) = key(event, flip)
                     && sender.send(input).is_err()
                 {
