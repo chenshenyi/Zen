@@ -1,8 +1,5 @@
 //! 前光對話框：亮度、色溫（點滑桿或按加減），與開關。改了立刻生效，關閉時才存設定。
 
-use super::hits::Hits;
-use super::panel::panel;
-use super::text::{Align, icon, label};
 use crate::app::{Action, Command, Context, Refresh, Screen};
 use crate::base::geometry::Rect;
 use crate::base::numeric::{byte, f32_from_i32, quotient, round};
@@ -12,6 +9,9 @@ use crate::input::gesture::Gesture;
 use crate::render::graphics::Canvas;
 use crate::render::icons::Icon;
 use crate::ui::theme::{BAR_HEIGHT, BLACK, BODY_SIZE, GRAY, ICON_SIZE, LIGHT_GRAY, PADDING, THICK, THIN, WHITE};
+use crate::ui::widgets::hits::Hits;
+use crate::ui::widgets::panel::panel;
+use crate::ui::widgets::text::{Align, icon, label};
 
 const WIDTH: i32 = 1100;
 const BRIGHTNESS_MAX: u8 = 100;

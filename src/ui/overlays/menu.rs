@@ -1,8 +1,5 @@
 //! 下拉選單：從按鈕下方展開，點一項送出它的動作，點外面關閉。
 
-use super::hits::Hits;
-use super::panel::panel;
-use super::text::{Align, icon, label};
 use crate::app::{Action, Command, Context, Screen};
 use crate::base::geometry::Rect;
 use crate::base::numeric::{quotient, round, signed};
@@ -11,6 +8,9 @@ use crate::input::gesture::Gesture;
 use crate::render::graphics::Canvas;
 use crate::render::icons::Icon;
 use crate::ui::theme::{BLACK, BODY_SIZE, ICON_SIZE, LIGHT_GRAY, MENU_ROW, PADDING, THICK, THIN};
+use crate::ui::widgets::hits::Hits;
+use crate::ui::widgets::panel::panel;
+use crate::ui::widgets::text::{Align, icon, label};
 
 /// 勾選記號的大小
 const MARK: i32 = 18;

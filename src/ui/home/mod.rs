@@ -10,12 +10,12 @@ use crate::input::Button;
 use crate::input::gesture::{Direction, Gesture};
 use crate::render::graphics::Canvas;
 use crate::render::icons::Icon;
+use crate::ui::overlays::light::LightDialog;
+use crate::ui::overlays::menu::{Menu, MenuItem};
+use crate::ui::overlays::notice::Notice;
 use crate::ui::theme::{BAR_HEIGHT, BLACK, BODY_SIZE, GRAY, PADDING, ROW_HEIGHT, SMALL_SIZE};
 use crate::ui::widgets::bar::{pager, top_bar};
 use crate::ui::widgets::hits::Hits;
-use crate::ui::widgets::light::LightDialog;
-use crate::ui::widgets::menu::{Menu, MenuItem};
-use crate::ui::widgets::notice::Notice;
 use crate::ui::widgets::text::{Align, label};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

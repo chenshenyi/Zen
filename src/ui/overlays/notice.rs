@@ -1,13 +1,13 @@
 //! 訊息框：畫面中央一個框，標題與說明；點任何地方關閉。
 
-use super::panel::panel;
-use super::text::{Align, label};
 use crate::app::{Command, Context, Screen};
 use crate::base::geometry::Rect;
 use crate::base::numeric::quotient;
 use crate::input::gesture::Gesture;
 use crate::render::graphics::Canvas;
 use crate::ui::theme::{BAR_HEIGHT, BLACK, BODY_SIZE, GRAY, PADDING, SMALL_SIZE};
+use crate::ui::widgets::panel::panel;
+use crate::ui::widgets::text::{Align, label};
 
 const WIDTH: i32 = 1000;
 
