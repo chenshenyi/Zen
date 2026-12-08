@@ -240,6 +240,31 @@ mod tests {
     }
 
     #[test]
+    fn taps_closer_than_the_interval_or_while_busy_are_dropped() {
+        let temporary = tempfile::tempdir().unwrap();
+        let library = temporary.path().join("書庫");
+        fs::create_dir_all(&library).unwrap();
+        let mut app = app(library, temporary.path().to_path_buf());
+        let tap = |target: &mut App<Simulator>, time: f64| {
+            target.input(Input::Touch { id: 0, phase: Phase::Down, point: Point::new(1236, 66), time });
+            target.input(Input::Touch { id: 0, phase: Phase::Up, point: Point::new(1236, 66), time: time + 0.05 });
+        };
+        let presented = |target: &App<Simulator>| target.platform().presents.len();
+        let before = presented(&app);
+        // 第一下 10 秒點的，處理到 12 秒才完
+        app.platform_mut().elapsed = 12.0;
+        tap(&mut app, 10.0);
+        let opened = presented(&app);
+        assert!(opened > before, "第一下打開選單");
+        tap(&mut app, 10.1);
+        assert_eq!(presented(&app), opened, "0.1 秒後的第二下丟掉");
+        tap(&mut app, 11.0);
+        assert_eq!(presented(&app), opened, "處理完之前就發生的點擊丟掉");
+        tap(&mut app, 12.5);
+        assert!(presented(&app) > opened, "之後的點擊照常處理");
+    }
+
+    #[test]
     fn script_errors_name_the_line() {
         let temporary = tempfile::tempdir().unwrap();
         let mut app = app(temporary.path().to_path_buf(), temporary.path().to_path_buf());

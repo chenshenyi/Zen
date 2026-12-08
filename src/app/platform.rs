@@ -3,6 +3,7 @@
 use super::Refresh;
 use crate::base::geometry::Rect;
 use crate::data::settings::Light;
+use crate::input::Seconds;
 use crate::render::graphics::Canvas;
 
 /// 狀態列的資料
@@ -26,6 +27,8 @@ pub trait Platform {
     fn status(&self) -> Status;
     /// 現在的 Unix 時間（秒）
     fn unix_time(&self) -> u64;
+    /// 現在的時間，跟輸入事件的 `time` 同一個時鐘（用來判斷哪些輸入是忙的時候進來的）
+    fn now(&self) -> Seconds;
     /// 休眠，喚醒後才返回
     fn suspend(&mut self);
 }

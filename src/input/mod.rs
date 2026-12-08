@@ -51,3 +51,14 @@ pub enum Input {
     /// 重力感應判斷出的方向（0～3，順時針，0 是直式）
     Orientation(u8),
 }
+
+impl Input {
+    /// 事件發生的時間；方向改變沒有時間
+    #[must_use]
+    pub const fn time(&self) -> Option<Seconds> {
+        match *self {
+            Self::Touch { time, .. } | Self::Pen { time, .. } | Self::Button { time, .. } => Some(time),
+            Self::Orientation(_) => None,
+        }
+    }
+}

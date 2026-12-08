@@ -8,6 +8,7 @@ use crate::app::{Platform, Refresh, Status};
 use crate::base::geometry::Rect;
 use crate::base::numeric::{f32_from_f64, floor};
 use crate::data::settings::Light;
+use crate::input::Seconds;
 use crate::render::graphics::Canvas;
 
 /// Sage 直式的寬高
@@ -87,6 +88,10 @@ impl Platform for Simulator {
 
     fn unix_time(&self) -> u64 {
         START + self.elapsed_seconds()
+    }
+
+    fn now(&self) -> Seconds {
+        self.elapsed
     }
 
     fn suspend(&mut self) {

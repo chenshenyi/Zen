@@ -26,6 +26,9 @@ pub enum Outcome {
 /// 電源鍵按住超過這麼久（秒）才放開：離開 Zen、回到 Kobo 原本的系統（不靠觸控也能離開）
 pub const EXIT_HOLD: Seconds = 3.0;
 
+/// 點擊、滑動與翻頁鍵之間至少隔這麼久（秒）；更快的丟掉，不排隊
+pub const TAP_INTERVAL: Seconds = 0.25;
+
 /// 直接畫在畫布上的整頁（休眠畫面）
 pub type Painter = fn(&mut Canvas, &Context);
 
@@ -44,6 +47,19 @@ pub struct App<P: Platform> {
     sleep_screen: Option<Painter>,
     /// 電源鍵按下的時間
     power_since: Option<Seconds>,
+    /// 上一次接受的點擊、滑動或翻頁鍵的時間
+    last_tap: Option<Seconds>,
+    /// 上一次處理完的時間：在這之前發生的點擊是忙的時候進來的，丟掉
+    ready_at: Seconds,
+}
+
+/// 要限制間隔的手勢：點擊、長按、滑動、翻頁鍵放開（畫面在放開時翻頁；手寫筆、橡皮擦不限）
+const fn throttled(gesture: &Gesture) -> bool {
+    match *gesture {
+        Gesture::Tap(_) | Gesture::Hold(_) | Gesture::Swipe { .. } => true,
+        Gesture::Button { button: Button::Forward | Button::Backward, pressed } => !pressed,
+        Gesture::Button { .. } | Gesture::Pen { .. } | Gesture::Orientation(_) => false,
+    }
 }
 
 impl<P: Platform> App<P> {
@@ -61,6 +77,8 @@ impl<P: Platform> App<P> {
             outcome: None,
             sleep_screen: None,
             power_since: None,
+            last_tap: None,
+            ready_at: Seconds::NEG_INFINITY,
         };
         app.redraw(Refresh::Full);
         app
@@ -98,7 +116,14 @@ impl<P: Platform> App<P> {
             self.power(pressed, time);
             return;
         }
+        let time = input.time();
         let Some(gesture) = self.recognizer.feed(input) else { return };
+        if let Some(time) = time.filter(|_time| throttled(&gesture)) {
+            if time < self.ready_at || self.last_tap.is_some_and(|last| time - last < TAP_INTERVAL) {
+                return;
+            }
+            self.last_tap = Some(time);
+        }
         if let Gesture::Button { button: Button::Cover, pressed } = gesture {
             if !pressed {
                 self.suspend();
@@ -108,6 +133,9 @@ impl<P: Platform> App<P> {
         let Some(top) = self.stack.last_mut() else { return };
         let commands = top.handle(gesture, &mut self.context, &mut self.canvas);
         self.run(commands);
+        if throttled(&gesture) {
+            self.ready_at = self.platform.now();
+        }
     }
 
     /// 電源鍵：短按放開時休眠，按住 `EXIT_HOLD` 以上放開時離開

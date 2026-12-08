@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use display::Display;
 
@@ -18,7 +18,7 @@ use crate::base::log::warn;
 use crate::base::numeric::signed;
 use crate::data::settings::Light;
 use crate::device::wake;
-use crate::input::Input;
+use crate::input::{Input, Seconds};
 use crate::render::graphics::Canvas;
 
 /// 醒來後這段時間內的輸入丟掉（喚醒用的電源鍵不要再讓它睡回去），也在這段時間內判斷是不是使用者叫醒的
@@ -106,6 +106,11 @@ impl Platform for Kobo {
 
     fn unix_time(&self) -> u64 {
         power::unix_time()
+    }
+
+    /// 輸入事件的時間是 `CLOCK_REALTIME`，這裡用同一個時鐘
+    fn now(&self) -> Seconds {
+        SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |duration| duration.as_secs_f64())
     }
 
     fn suspend(&mut self) {
