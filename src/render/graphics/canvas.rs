@@ -51,6 +51,23 @@ impl Canvas {
         self.pixels.get(start..start.saturating_add(self.width)).unwrap_or_default()
     }
 
+    /// 一個像素；超出畫布時是白的
+    #[must_use]
+    pub fn pixel(&self, x: usize, y: usize) -> u8 {
+        if x >= self.width {
+            return u8::MAX;
+        }
+        self.pixels.get(y.saturating_mul(self.width).saturating_add(x)).copied().unwrap_or(u8::MAX)
+    }
+
+    pub fn set_pixel(&mut self, x: usize, y: usize, gray: u8) {
+        if x < self.width
+            && let Some(pixel) = self.pixels.get_mut(y.saturating_mul(self.width).saturating_add(x))
+        {
+            *pixel = gray;
+        }
+    }
+
     fn row_mut(&mut self, y: usize) -> &mut [u8] {
         let start = y.saturating_mul(self.width);
         let end = start.saturating_add(self.width);

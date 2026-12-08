@@ -1,0 +1,273 @@
+//! PDF 的頁：整頁畫成圖後快取最近幾頁，畫完目前這頁就在背景執行緒先畫下一頁，翻頁時直接拿來用。
+//! 手寫筆的筆畫以頁面比例存，直接畫在畫布上並只更新那一小塊（黑白快速模式），抬筆後存檔。
+
+use std::fmt;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::thread::{self, JoinHandle};
+
+use hayro::hayro_syntax::Pdf;
+
+use super::document::{Document, Entry, Inked, Pen};
+use crate::app::Context;
+use crate::base::geometry::{Point, Rect};
+use crate::base::log::warn;
+use crate::base::numeric::{f32_from_i32, f32_from_usize, multiply_add, quotient, signed};
+use crate::data::ink::{Ink, Stroke};
+use crate::data::library::Position;
+use crate::document::pdf::PdfFile;
+use crate::input::Phase;
+use crate::render::graphics::Canvas;
+use crate::render::graphics::stroke::segment;
+use crate::ui::theme::BLACK;
+
+/// 快取幾頁（目前、下一頁、上一頁）
+const CACHE: usize = 3;
+/// 橡皮擦的半徑（像素）
+const ERASER: f32 = 24.0;
+
+type Bounds = (i32, i32);
+
+pub struct PdfDocument {
+    file: PdfFile,
+    pdf: Pdf,
+    id: String,
+    data: PathBuf,
+    page: usize,
+    count: usize,
+    cache: Vec<(usize, Bounds, Arc<Canvas>)>,
+    pending: Option<(usize, Bounds, JoinHandle<Option<Canvas>>)>,
+    /// 目前這頁畫在螢幕上的位置
+    placed: Rect,
+    ink: Ink,
+    stroke: Option<(Stroke, Point)>,
+}
+
+impl fmt::Debug for PdfDocument {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PdfDocument")
+            .field("id", &self.id)
+            .field("page", &self.page)
+            .field("count", &self.count)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PdfDocument {
+    /// # Errors
+    /// 打不開 PDF 時回傳原因
+    pub fn open(file: PdfFile, id: &str, context: &Context) -> Result<Self, String> {
+        let pdf = file.document()?;
+        let count = pdf.pages().len();
+        if count == 0 {
+            return Err("這個 PDF 沒有頁面".to_owned());
+        }
+        Ok(Self {
+            file,
+            pdf,
+            id: id.to_owned(),
+            data: context.data.clone(),
+            page: 0,
+            count,
+            cache: Vec::new(),
+            pending: None,
+            placed: Rect::default(),
+            ink: Ink::load(&context.data, id),
+            stroke: None,
+        })
+    }
+
+    fn remember(&mut self, page: usize, bounds: Bounds, canvas: Arc<Canvas>) {
+        self.cache.retain(|(cached, size, _)| *cached != page || *size != bounds);
+        if self.cache.len() >= CACHE {
+            self.cache.remove(0);
+        }
+        self.cache.push((page, bounds, canvas));
+    }
+
+    /// 這頁的圖：快取、背景畫好的、或現在畫
+    fn image(&mut self, page: usize, bounds: Bounds) -> Option<Arc<Canvas>> {
+        if let Some((_, _, canvas)) = self.cache.iter().find(|(cached, size, _)| *cached == page && *size == bounds) {
+            return Some(Arc::clone(canvas));
+        }
+        self.harvest(Some((page, bounds)));
+        if let Some((_, _, canvas)) = self.cache.iter().find(|(cached, size, _)| *cached == page && *size == bounds) {
+            return Some(Arc::clone(canvas));
+        }
+        let canvas = Arc::new(self.file.render(&self.pdf, page, bounds)?);
+        self.remember(page, bounds, Arc::clone(&canvas));
+        Some(canvas)
+    }
+
+    /// 收背景執行緒的結果：畫完了就收；`wanted` 是現在就要的那頁，還沒畫完就等它
+    fn harvest(&mut self, wanted: Option<(usize, Bounds)>) {
+        let Some((page, bounds, handle)) = self.pending.take() else { return };
+        if !handle.is_finished() && wanted != Some((page, bounds)) {
+            self.pending = Some((page, bounds, handle));
+            return;
+        }
+        if let Ok(Some(canvas)) = handle.join() {
+            self.remember(page, bounds, Arc::new(canvas));
+        }
+    }
+
+    fn prefetch(&mut self, page: usize, bounds: Bounds) {
+        self.harvest(None);
+        let cached = self.cache.iter().any(|(cached, size, _)| *cached == page && *size == bounds);
+        if page >= self.count || cached || self.pending.is_some() {
+            return;
+        }
+        let file = self.file.clone();
+        let handle = thread::spawn(move || file.document().ok().and_then(|pdf| file.render(&pdf, page, bounds)));
+        self.pending = Some((page, bounds, handle));
+    }
+
+    fn page_number(&self) -> u32 {
+        u32::try_from(self.page).unwrap_or(u32::MAX)
+    }
+
+    /// 螢幕座標轉成頁面比例
+    fn normalize(&self, point: Point) -> [f32; 2] {
+        let width = f32_from_i32(self.placed.width().max(1));
+        let height = f32_from_i32(self.placed.height().max(1));
+        [f32_from_i32(point.x - self.placed.left) / width, f32_from_i32(point.y - self.placed.top) / height]
+    }
+
+    const fn screen(&self, [x, y]: [f32; 2]) -> [f32; 2] {
+        [
+            multiply_add(x, f32_from_i32(self.placed.width()), f32_from_i32(self.placed.left)),
+            multiply_add(y, f32_from_i32(self.placed.height()), f32_from_i32(self.placed.top)),
+        ]
+    }
+
+    fn draw_stroke(&self, canvas: &mut Canvas, stroke: &Stroke) {
+        let width = stroke.width * f32_from_i32(self.placed.width());
+        let mut points = stroke.points.iter().map(|point| self.screen(*point));
+        let Some(mut previous) = points.next() else { return };
+        segment(canvas, previous, previous, width, BLACK);
+        for next in points {
+            segment(canvas, previous, next, width, BLACK);
+            previous = next;
+        }
+    }
+
+    fn save_ink(&self) {
+        if let Err(error) = self.ink.save(&self.data, &self.id) {
+            warn(&format!("存不了筆跡：{error}"));
+        }
+    }
+}
+
+impl Document for PdfDocument {
+    fn draw(&mut self, canvas: &mut Canvas, frame: Rect, _context: &Context) {
+        let bounds = (frame.width(), frame.height());
+        if let Some(image) = self.image(self.page, bounds) {
+            let (width, height) = (signed(image.width()), signed(image.height()));
+            let left = frame.left + quotient(frame.width() - width, 2);
+            let top = frame.top + quotient(frame.height() - height, 2);
+            canvas.draw_canvas(&image, Point::new(left, top));
+            self.placed = Rect::sized(left, top, width, height);
+        }
+        let strokes = self.ink.strokes(self.page_number()).to_vec();
+        for stroke in &strokes {
+            self.draw_stroke(canvas, stroke);
+        }
+        self.prefetch(self.page + 1, bounds);
+    }
+
+    fn turn(&mut self, forward: bool, _frame: Rect, _context: &Context) -> bool {
+        let next = if forward { self.page + 1 } else { self.page.wrapping_sub(1) };
+        if next >= self.count {
+            return false;
+        }
+        self.page = next;
+        self.stroke = None;
+        true
+    }
+
+    fn position(&self) -> Position {
+        Position::Page { page: self.page_number() }
+    }
+
+    fn shows(&self, position: Position, _frame: Rect, _context: &Context) -> bool {
+        position == self.position()
+    }
+
+    fn go_to(&mut self, position: Position, _frame: Rect, _context: &Context) {
+        if let Position::Page { page } = position {
+            self.page = usize::try_from(page).unwrap_or(0).min(self.count - 1);
+        }
+    }
+
+    fn fraction(&self) -> f32 {
+        f32_from_usize(self.page + 1) / f32_from_usize(self.count)
+    }
+
+    fn at_end(&self) -> bool {
+        self.page + 1 >= self.count
+    }
+
+    fn location(&self) -> String {
+        format!("{}／{}", self.page + 1, self.count)
+    }
+
+    fn contents(&self) -> Vec<Entry> {
+        Vec::new()
+    }
+
+    fn current_entry(&self) -> Option<usize> {
+        None
+    }
+
+    fn go_to_entry(&mut self, _entry: usize, _frame: Rect, _context: &Context) {}
+
+    fn full_bleed(&self) -> bool {
+        true
+    }
+
+    fn pen(&mut self, pen: Pen, canvas: &mut Canvas, context: &Context) -> Inked {
+        if pen.erase {
+            let aspect = f32_from_i32(self.placed.height()) / f32_from_i32(self.placed.width().max(1));
+            let radius = ERASER / f32_from_i32(self.placed.width().max(1));
+            let page = self.page_number();
+            let erased = self.ink.erase(page, self.normalize(pen.point), radius, aspect);
+            if erased {
+                self.save_ink();
+                return Inked::Erased;
+            }
+            return Inked::Nothing;
+        }
+        match pen.phase {
+            Phase::Down => {
+                if !self.placed.contains(pen.point) {
+                    return Inked::Nothing;
+                }
+                let width = context.settings.pen_width / f32_from_i32(self.placed.width().max(1));
+                let stroke = Stroke { width, points: vec![self.normalize(pen.point)] };
+                let at = [f32_from_i32(pen.point.x), f32_from_i32(pen.point.y)];
+                let painted = segment(canvas, at, at, context.settings.pen_width, BLACK);
+                self.stroke = Some((stroke, pen.point));
+                Inked::Painted(painted)
+            }
+            Phase::Move => {
+                let Some(last) = self.stroke.as_ref().map(|(_, last)| *last) else { return Inked::Nothing };
+                let normalized = self.normalize(pen.point);
+                let from = [f32_from_i32(last.x), f32_from_i32(last.y)];
+                let to = [f32_from_i32(pen.point.x), f32_from_i32(pen.point.y)];
+                let painted = segment(canvas, from, to, context.settings.pen_width, BLACK);
+                if let Some((stroke, previous)) = self.stroke.as_mut() {
+                    stroke.points.push(normalized);
+                    *previous = pen.point;
+                }
+                Inked::Painted(painted)
+            }
+            Phase::Up => {
+                if let Some((stroke, _)) = self.stroke.take() {
+                    self.ink.add(self.page_number(), stroke);
+                    self.save_ink();
+                }
+                Inked::Nothing
+            }
+        }
+    }
+}

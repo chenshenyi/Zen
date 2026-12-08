@@ -17,8 +17,8 @@ path = "src/bin/zen_sim.rs"
 
 [dependencies]
 # 字型：排字（HarfBuzz 的 Rust 版；OpenType 特性、字距）與畫字形輪廓，兩者共用 read-fonts 的字型物件
-harfrust = "0.16.2"
-skrifa = "0.50.0"
+harfrust = "0.15.0"
+skrifa = "0.49.0"
 # 圖示的 SVG 路徑解析與線條轉輪廓
 kurbo = "0.13.1"
 # 模擬器與截圖輸出 PNG
@@ -29,6 +29,7 @@ toml = "0.9.11"
 serde_json = "1.0.157"
 miniz_oxide = "0.8.9"
 zune-jpeg = "0.5.15"
+hayro = "0.9.0"
 
 [lints.rust]
 # deny 而不是 forbid：裝置驅動的 ioctl、mmap（src/device/）需要 unsafe，只在那幾個函式 expect

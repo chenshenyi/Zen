@@ -3,8 +3,9 @@
 use std::fmt;
 
 use crate::app::Context;
-use crate::base::geometry::Rect;
+use crate::base::geometry::{Point, Rect};
 use crate::data::library::Position;
+use crate::input::Phase;
 use crate::render::graphics::Canvas;
 
 /// 目錄的一項
@@ -12,6 +13,24 @@ use crate::render::graphics::Canvas;
 pub struct Entry {
     pub title: String,
     pub depth: usize,
+}
+
+/// 手寫筆的一個事件；`erase` 是按著筆身的橡皮擦鍵
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pen {
+    pub phase: Phase,
+    pub point: Point,
+    pub erase: bool,
+}
+
+/// 手寫筆處理完的結果
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Inked {
+    Nothing,
+    /// 已直接畫在畫布上的範圍
+    Painted(Rect),
+    /// 擦掉了筆畫，要整頁重畫
+    Erased,
 }
 
 pub trait Document: fmt::Debug {
@@ -34,4 +53,14 @@ pub trait Document: fmt::Debug {
     /// 目前在目錄的哪一項
     fn current_entry(&self) -> Option<usize>;
     fn go_to_entry(&mut self, entry: usize, frame: Rect, context: &Context);
+
+    /// 頁面要不要佔滿整個螢幕（PDF 本身有留白，不再加邊界）
+    fn full_bleed(&self) -> bool {
+        false
+    }
+
+    /// 手寫筆；不支援的格式什麼都不做
+    fn pen(&mut self, _pen: Pen, _canvas: &mut Canvas, _context: &Context) -> Inked {
+        Inked::Nothing
+    }
 }

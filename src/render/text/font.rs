@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use harfrust::{Buffer, ShapeOptions, ShaperFont};
@@ -46,6 +46,7 @@ pub struct LineMetrics {
 type GlyphKey = (u16, u32);
 
 pub struct Font {
+    path: PathBuf,
     face: skrifa::Font,
     units_per_em: f32,
     glyphs: Mutex<HashMap<GlyphKey, Arc<Glyph>>>,
@@ -66,7 +67,13 @@ impl Font {
         let data = fs::read(path).map_err(|error| format!("讀不到字型 {}：{error}", path.display()))?;
         let face = skrifa::Font::new(data, 0).ok_or_else(|| format!("{} 不是可用的字型檔", path.display()))?;
         let units_per_em = f32::from(face.units_per_em().max(1));
-        Ok(Self { face, units_per_em, glyphs: Mutex::new(HashMap::new()) })
+        Ok(Self { path: path.to_path_buf(), face, units_per_em, glyphs: Mutex::new(HashMap::new()) })
+    }
+
+    /// 字型檔的位置（PDF 沒內嵌中文字型時借用）
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     fn scale(&self, size: f32) -> f32 {

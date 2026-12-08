@@ -3,4 +3,5 @@
 pub mod epub;
 pub mod layout;
 pub mod markup;
+pub mod pdf;
 pub mod zip;

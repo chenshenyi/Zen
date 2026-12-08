@@ -3,7 +3,7 @@
 //! - `tap x y`、`hold x y`：點一下、長按
 //! - `swipe x1 y1 x2 y2`：滑動
 //! - `press forward|backward|power`：按鍵
-//! - `draw x1 y1 x2 y2 …`：手寫筆畫一筆
+//! - `draw x1 y1 x2 y2 …`：手寫筆畫一筆；`erase …` 按著橡皮擦鍵畫過去
 //! - `wait 秒`：時間往前走（時鐘會變）
 //! - `shot 名稱`：把螢幕存成 `<輸出資料夾>/名稱.png`
 
@@ -82,6 +82,13 @@ fn step(
         }
         "swipe" => swipe(app, &numbers(arguments)?)?,
         "draw" => draw(app, &numbers(arguments)?)?,
+        "erase" => {
+            let pressed_at = app.platform().elapsed;
+            app.input(Input::Button { button: Button::Eraser, pressed: true, time: pressed_at });
+            draw(app, &numbers(arguments)?)?;
+            let released_at = app.platform().elapsed;
+            app.input(Input::Button { button: Button::Eraser, pressed: false, time: released_at });
+        }
         "press" => {
             let button = match arguments.first().copied() {
                 Some("forward") => Button::Forward,
@@ -157,6 +164,7 @@ mod tests {
     use super::*;
     use crate::app::{Context, Platform};
     use crate::data::settings::{Settings, SortKey};
+    use crate::document::pdf;
     use crate::render::text::Font;
     use crate::ui::home::Home;
 
@@ -185,6 +193,26 @@ mod tests {
         assert!(report[2].starts_with("clock: 更新 1 次"), "{report:?}");
         assert!(!report[2].contains("1440×"), "時鐘變了只送那一小塊：{report:?}");
         assert!(temporary.path().join("sorted.png").exists());
+    }
+
+    #[test]
+    fn pen_strokes_on_a_pdf_are_saved_and_the_eraser_removes_them() {
+        let temporary = tempfile::tempdir().unwrap();
+        let library = temporary.path().join("書庫");
+        fs::create_dir_all(&library).unwrap();
+        fs::write(library.join("講義.pdf"), pdf::sample(2)).unwrap();
+        let mut app = app(library, temporary.path().to_path_buf());
+        let report =
+            run(&mut app, "tap 700 200\nshot open\ndraw 400 600 900 700\nshot drawn\n", temporary.path()).unwrap();
+        assert!(report[1].contains("全畫面閃 0 次"), "{report:?}");
+        assert!(report[1].contains("更新") && !report[1].contains("1440×"), "筆畫只更新那一塊：{report:?}");
+        let ink = || {
+            fs::read_to_string(temporary.path().join("ink").read_dir().unwrap().next().unwrap().unwrap().path())
+                .unwrap()
+        };
+        assert!(ink().contains("points"), "{}", ink());
+        run(&mut app, "erase 650 650 650 650\n", temporary.path()).unwrap();
+        assert!(!ink().contains("points"), "擦掉了：{}", ink());
     }
 
     #[test]

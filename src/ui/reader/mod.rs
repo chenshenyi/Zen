@@ -4,10 +4,12 @@
 pub mod contents;
 pub mod document;
 pub mod epub;
+pub mod pdf;
 
 use contents::Contents;
-use document::Document;
+use document::{Document, Inked, Pen};
 use epub::EpubDocument;
+use pdf::PdfDocument;
 
 use crate::app::{Action, Command, Context, Refresh, Screen};
 use crate::base::geometry::Rect;
@@ -16,6 +18,7 @@ use crate::base::numeric::{quotient, round};
 use crate::data::library::{Book, Kind, Progress};
 use crate::data::settings::FONT_SIZES;
 use crate::document::epub::Epub;
+use crate::document::pdf::PdfFile;
 use crate::input::Button;
 use crate::input::gesture::{Direction, Gesture};
 use crate::render::graphics::Canvas;
@@ -45,6 +48,8 @@ pub struct Reader {
     document: Box<dyn Document>,
     progress: Progress,
     chrome: bool,
+    /// 筆身的橡皮擦鍵按著
+    erasing: bool,
     /// 上次全畫面更新後翻了幾頁
     turns: u32,
     screen: Rect,
@@ -60,11 +65,19 @@ pub fn open(id: &str, context: &Context) -> Result<Reader, String> {
     let path = context.library.absolute_path(&book);
     let document: Box<dyn Document> = match book.kind {
         Kind::Epub => Box::new(EpubDocument::new(Epub::open(&path)?)),
-        Kind::Pdf => return Err("PDF 閱讀還在做".to_owned()),
+        Kind::Pdf => Box::new(PdfDocument::open(PdfFile::open(&path, context.font.path())?, id, context)?),
     };
     let progress = context.library.progress.get(id).cloned().unwrap_or_default();
-    let mut reader =
-        Reader { book, document, progress, chrome: false, turns: 0, screen: Rect::default(), hits: Hits::default() };
+    let mut reader = Reader {
+        book,
+        document,
+        progress,
+        chrome: false,
+        erasing: false,
+        turns: 0,
+        screen: Rect::default(),
+        hits: Hits::default(),
+    };
     if let Some(position) = reader.progress.position {
         reader.document.go_to(position, Rect::default(), context);
     }
@@ -72,7 +85,10 @@ pub fn open(id: &str, context: &Context) -> Result<Reader, String> {
 }
 
 impl Reader {
-    const fn frame(&self, context: &Context) -> Rect {
+    fn frame(&self, context: &Context) -> Rect {
+        if self.document.full_bleed() {
+            return Rect::new(self.screen.left, self.screen.top, self.screen.right, self.screen.bottom - FOOTER);
+        }
         let margin = context.settings.margin;
         Rect::new(
             self.screen.left + margin,
@@ -184,7 +200,7 @@ impl Screen for Reader {
         }
     }
 
-    fn handle(&mut self, gesture: Gesture, context: &mut Context, _canvas: &mut Canvas) -> Vec<Command> {
+    fn handle(&mut self, gesture: Gesture, context: &mut Context, canvas: &mut Canvas) -> Vec<Command> {
         match gesture {
             Gesture::Tap(point) => {
                 if self.chrome {
@@ -208,11 +224,19 @@ impl Screen for Reader {
             | Gesture::Button { button: Button::Forward, pressed: false } => self.turn(true, context),
             Gesture::Swipe { direction: Direction::Right, .. }
             | Gesture::Button { button: Button::Backward, pressed: false } => self.turn(false, context),
-            Gesture::Hold(_)
-            | Gesture::Swipe { .. }
-            | Gesture::Pen { .. }
-            | Gesture::Button { .. }
-            | Gesture::Orientation(_) => Vec::new(),
+            Gesture::Pen { phase, point, .. } => {
+                let pen = Pen { phase, point, erase: self.erasing };
+                match self.document.pen(pen, canvas, context) {
+                    Inked::Nothing => Vec::new(),
+                    Inked::Painted(rect) => vec![Command::Painted(rect, Refresh::Fast)],
+                    Inked::Erased => vec![Command::Redraw(Refresh::Partial)],
+                }
+            }
+            Gesture::Button { button: Button::Eraser, pressed } => {
+                self.erasing = pressed;
+                Vec::new()
+            }
+            Gesture::Hold(_) | Gesture::Swipe { .. } | Gesture::Button { .. } | Gesture::Orientation(_) => Vec::new(),
         }
     }
 

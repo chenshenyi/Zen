@@ -2,6 +2,7 @@
 
 pub mod canvas;
 pub mod raster;
+pub mod stroke;
 
 pub use canvas::Canvas;
 pub use raster::{Mask, Rasterizer, Vector};
