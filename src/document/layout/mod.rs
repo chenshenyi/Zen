@@ -144,6 +144,9 @@ impl Paginator<'_> {
         if width < 1.0 || height < 1.0 {
             return;
         }
+        if self.started {
+            self.y += quotient(self.body_line(), 3);
+        }
         let fit = |space: i32, size: f32| f32_from_i32(space) / size;
         let full = fit(self.frame.width(), width).min(fit(self.frame.height(), height)).min(IMAGE_MAX_SCALE);
         let scaled_height = round(height * full);

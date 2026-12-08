@@ -105,10 +105,12 @@ impl<P: Platform> App<P> {
                     refresh = refresh.max(Some(mode));
                 }
                 Command::Pop => {
+                    // 關掉整頁的畫面（例如看完書回書庫）整個畫面都換了，閃一次清殘影
+                    let whole = self.stack.len() > 1 && self.stack.last().is_some_and(|screen| !screen.is_overlay());
                     if self.stack.len() > 1 {
                         self.stack.pop();
                     }
-                    refresh = refresh.max(Some(Refresh::Partial));
+                    refresh = refresh.max(Some(if whole { Refresh::Full } else { Refresh::Partial }));
                 }
                 Command::Redraw(mode) => refresh = refresh.max(Some(mode)),
                 Command::Painted(rect, mode) => {
@@ -158,7 +160,14 @@ impl<P: Platform> App<P> {
                 self.outcome = Some(Outcome::Reboot);
                 Some(Refresh::Partial)
             }
-            Action::Sort(_) | Action::ShowLight | Action::RescanLibrary | Action::Open(_) => None,
+            Action::Sort(_)
+            | Action::ShowLight
+            | Action::RescanLibrary
+            | Action::Open(_)
+            | Action::ShowContents
+            | Action::GoToEntry(_)
+            | Action::FontSize(_)
+            | Action::ShowFontSizes => None,
         }
     }
 

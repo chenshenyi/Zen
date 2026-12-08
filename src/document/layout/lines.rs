@@ -129,7 +129,12 @@ fn make_line(placed: &[Placed], units: &[Unit], (start, end): (usize, usize), av
         .get(visible_end.saturating_sub(1))
         .filter(|_| visible_end > start)
         .map_or(0.0, |unit| unit.right - origin);
-    let gaps = visible_end.saturating_sub(start).saturating_sub(1);
+    // 多出來的寬度只分給能斷行的地方（中日文字之間、西文的空白），西文字母之間不拉開
+    let stretchable = |at: usize| match (units.get(at - 1), units.get(at)) {
+        (Some(before), Some(after)) => can_break(*before, *after),
+        _ => false,
+    };
+    let gaps = (start + 1..visible_end).filter(|at| stretchable(*at)).count();
     let extra = available - width;
     let spacing = if !last && gaps > 0 && extra > 0.0 && extra < available * JUSTIFY_LIMIT {
         extra / f32_from_usize(gaps)
@@ -137,8 +142,13 @@ fn make_line(placed: &[Placed], units: &[Unit], (start, end): (usize, usize), av
         0.0
     };
     let mut glyphs = Vec::with_capacity(glyph_end.saturating_sub(first));
-    for (step, unit) in units.iter().enumerate().skip(start).take(visible_end - start) {
-        let shift = multiply_add(spacing, f32_from_usize(step - start), -origin);
+    let mut stretched = 0_usize;
+    for at in start..visible_end {
+        if at > start && stretchable(at) {
+            stretched += 1;
+        }
+        let shift = multiply_add(spacing, f32_from_usize(stretched), -origin);
+        let Some(unit) = units.get(at) else { break };
         for glyph in placed.get(unit.first..unit.end).unwrap_or_default() {
             glyphs.push(Placed { x: glyph.x + shift, ..*glyph });
         }
@@ -178,6 +188,17 @@ mod tests {
     fn closing_punctuation_hangs_and_opening_marks_move_down() {
         assert_eq!(line_texts("一二三四五。六七", 5.0), ["一二三四五。", "六七"], "句號懸在行尾");
         assert_eq!(line_texts("一二三四「五六」", 5.0), ["一二三四", "「五六」"], "「不留在行尾");
+    }
+
+    #[test]
+    fn latin_lines_stretch_only_between_words() {
+        let width = FONT.width("alpha beta gamma", 40.0) + 30.0;
+        let laid = break_lines(&FONT, "alpha beta gamma delta epsilon", 40.0, width, 0.0);
+        let first = &laid[0];
+        assert!((first.width - width).abs() < 0.01, "撐滿：{} / {width}", first.width);
+        let shaped = FONT.shape("alpha", 40.0);
+        let natural = shaped[1].x - shaped[0].x;
+        assert!((first.glyphs[1].x - first.glyphs[0].x - natural).abs() < 0.01, "同一個字的字母間距不變");
     }
 
     #[test]

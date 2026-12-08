@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::base::storage::write_atomically;
 use crate::data::settings::SortKey;
-pub use progress::Progress;
+pub use progress::{Position, Progress};
 
 pub const INDEX_FILE: &str = "library.json";
 

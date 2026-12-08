@@ -13,6 +13,7 @@ use crate::render::icons::Icon;
 use crate::ui::overlays::light::LightDialog;
 use crate::ui::overlays::menu::{Menu, MenuItem};
 use crate::ui::overlays::notice::Notice;
+use crate::ui::reader;
 use crate::ui::theme::{BAR_HEIGHT, BLACK, BODY_SIZE, GRAY, PADDING, ROW_HEIGHT, SMALL_SIZE};
 use crate::ui::widgets::bar::{pager, top_bar};
 use crate::ui::widgets::hits::Hits;
@@ -158,11 +159,19 @@ impl Screen for Home {
                 context.rescan();
                 vec![Command::Redraw(Refresh::Partial)]
             }
-            Action::Open(id) => {
-                let kind = context.library.book(&id).map_or("", |book| book.kind.label());
-                vec![Command::Push(Box::new(Notice::new(&format!("還不能打開 {kind}"), "閱讀畫面還在做")))]
-            }
-            Action::Rotate | Action::Light(_) | Action::SaveSettings | Action::Exit | Action::Reboot => Vec::new(),
+            Action::Open(id) => match reader::open(&id, context) {
+                Ok(reader) => vec![Command::Push(Box::new(reader))],
+                Err(error) => vec![Command::Push(Box::new(Notice::new("打不開這本書", &error)))],
+            },
+            Action::Rotate
+            | Action::Light(_)
+            | Action::SaveSettings
+            | Action::Exit
+            | Action::Reboot
+            | Action::ShowContents
+            | Action::GoToEntry(_)
+            | Action::FontSize(_)
+            | Action::ShowFontSizes => Vec::new(),
         }
     }
 }

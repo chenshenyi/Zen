@@ -2,5 +2,6 @@
 
 pub mod home;
 pub mod overlays;
+pub mod reader;
 pub mod theme;
 pub mod widgets;

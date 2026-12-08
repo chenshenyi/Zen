@@ -31,6 +31,11 @@ pub enum Action {
     RescanLibrary,
     /// 打開書（識別碼）
     Open(String),
+    /// 閱讀中：打開目錄、跳到目錄第幾項、改字級（像素）
+    ShowContents,
+    GoToEntry(usize),
+    FontSize(u16),
+    ShowFontSizes,
     Exit,
     Reboot,
 }
