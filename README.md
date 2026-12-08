@@ -3,13 +3,19 @@
 Kobo Sage 專用的電子書閱讀器。從 Kobo 的 NickelMenu 啟動，取代原廠的閱讀介面：
 
 - 書庫：列出 Kobo 上的 EPUB 與 PDF，依最近閱讀、書名、作者或加入時間排序，顯示閱讀進度。
-- EPUB：自己的排版引擎，繁體中文優先；可調字級、行高與留白，有目錄與書籤。
-- PDF：純 Rust 的 [hayro](https://github.com/LaurenzV/hayro) 轉點陣，預先準備下一頁；可用 Kobo Stylus 在頁面上畫線，粗細可調。
+- EPUB：自己的排版引擎，繁體中文優先（標點禁則、段首縮排）；可調字級，有目錄與書籤。
+- PDF：純 Rust 的 [hayro](https://github.com/LaurenzV/hayro) 轉點陣，預先準備下一頁；可用 Kobo Stylus 在頁面上畫線、按著橡皮擦鍵擦掉整筆。
 - 前光亮度與色溫、螢幕旋轉、休眠、重新開機、回到 Kobo 原廠介面。
 
 整個程式是純 Rust、靜態連結的單一執行檔，Kobo 上不需要任何額外的函式庫。
 
 > 開發中。
+
+| 書庫 | EPUB | 目錄 | PDF 與手寫筆 |
+|---|---|---|---|
+| ![書庫](docs/screenshots/home.png) | ![EPUB](docs/screenshots/reading.png) | ![目錄](docs/screenshots/contents.png) | ![PDF](docs/screenshots/pdf-ink.png) |
+
+截圖由模擬器以合成的書產生（`mise run screenshots`）。
 
 ## 安裝
 
@@ -21,6 +27,20 @@ mise run kobo
 ```
 
 會編譯、複製到 Kobo 的 `.adds/zen/` 並退出。之後在 Kobo 主畫面的 NickelMenu 選「Zen」。
+
+## 使用
+
+- 書庫：點書打開；右上角排序與主選單（前光、旋轉螢幕、重新找書、重新開機、離開 Zen 回到 Kobo）；左右滑動或點底部箭頭翻頁。
+- 閱讀：點畫面左右三分之一或按翻頁鍵翻頁，點中間叫出上方列（返回、目錄、書籤、字級）。
+- PDF：直接用筆在頁面上畫；按著筆的橡皮擦鍵畫過去，碰到的筆畫整筆刪掉。
+- 行高、留白、筆的粗細、多久全畫面重刷一次在 `.adds/zen/settings.toml`（`docs/formats.md`）。
+
+## 已知限制
+
+- 只支援 Kobo Sage。需要 NickelMenu。
+- 時鐘用系統時區，還沒確認是否等於 Kobo 裡設定的時區；橫式時翻頁鍵的方向還沒在實機確認。
+- EPUB 只支援常見的 XHTML 與少量樣式（標題、段落、圖片、分隔線）；不支援 DRM 的書。
+- 執行 Zen 時 Wi-Fi 關閉、Kobo 的同步停止；離開後 Nickel 重新啟動。
 
 ## 授權
 

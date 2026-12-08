@@ -1,0 +1,28 @@
+#!/bin/sh
+# 編譯 Kobo 版並組好 target/zen-dist：
+#   target/zen-dist/zen/   → 裝置上的 /mnt/onboard/.adds/zen/（執行檔、啟動腳本、字型與授權）
+#   target/zen-dist/nm/zen → 裝置上的 /mnt/onboard/.adds/nm/zen（NickelMenu 的選單項目）
+set -eu
+cd "$(dirname "$0")/.."
+
+# panic 訊息裡的原始碼路徑換成 ~ 與 .，執行檔才不帶這台電腦的路徑與使用者名稱。
+# RUSTFLAGS 會取代 .cargo/config.toml 的 rustflags，所以 target-cpu 要再寫一次（重新編譯跟 lint 的快取分開）
+RUSTFLAGS="-C target-cpu=cortex-a8 --remap-path-prefix=$HOME=~ --remap-path-prefix=$PWD=." \
+    cargo build --release --locked --target "$ZEN_TARGET" --bin zen
+
+dist=target/zen-dist
+rm -rf "$dist"
+mkdir -p "$dist/zen/fonts" "$dist/nm"
+cp "target/$ZEN_TARGET/release/zen" "$dist/zen/zen"
+cp packaging/kobo/zen.sh "$dist/zen/zen.sh"
+chmod 755 "$dist/zen/zen" "$dist/zen/zen.sh"
+cp assets/fonts/Iansui-Regular.ttf assets/fonts/Iansui-OFL.txt "$dist/zen/fonts/"
+cp LICENSE "$dist/zen/LICENSE"
+cp packaging/kobo/nickelmenu "$dist/nm/zen"
+
+# 執行檔裡不能留這台電腦的路徑或使用者名稱
+if strings "$dist/zen/zen" | grep -q -e "$HOME" -e "$(id -un)"; then
+    echo "build：執行檔裡有本機路徑或使用者名稱" >&2
+    exit 1
+fi
+echo "build：$(du -sh "$dist/zen" | cut -f1) → $dist"

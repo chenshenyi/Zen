@@ -1,0 +1,72 @@
+# 開發
+
+## 環境
+
+只需要 [mise](https://mise.jdx.dev)。新 clone 先 `mise trust`，再 `mise install`：裝好固定版本的 Rust（含 ARM 目標
+`armv7-unknown-linux-musleabihf`）、sloc-guard、cargo-deny、cargo-machete、git-lfs、betterleaks，並把 git hooks 指到 `.config/git/hooks`。
+不需要 Docker、交叉編譯的 gcc 或 Kobo 的 SDK：連結用 Rust 附的 rust-lld（`.cargo/config.toml`），musl 靜態連結。
+
+## mise 任務
+
+| 任務 | 做什麼 |
+|---|---|
+| `mise run kobo` | 編譯 Kobo 版、複製到接上 USB 的 Kobo，再退出（`-- --no-eject` 不退出） |
+| `mise run build` | 只編譯並組好 `target/zen-dist/`（`zen/` 對應裝置上的 `.adds/zen/`，`nm/zen` 是 NickelMenu 的選單項目） |
+| `mise run sim -- <參數>` | 模擬器（下一節） |
+| `mise run screenshots` | 重新產生 `docs/screenshots/` |
+| `mise run check` | commit 前的全部檢查：格式、LFS 大檔、密鑰、資料夾規模、Mac 與 Kobo 目標的 clippy、測試、cargo-deny、cargo-machete |
+| `mise run fmt` | 格式化 |
+
+`mise tasks` 列出全部。
+
+## 模擬器
+
+`zen-sim` 在 Mac 上跑跟裝置上同一個 `app::App`，只是 `Platform` 換成 `sim::Simulator`（1440×1920、時間從 09:41 開始、電量 82%）。
+照操作腳本一步步送輸入，`shot` 的地方把「已經送到螢幕的內容」存成 PNG：漏送的更新會在截圖上看得出來。
+
+```sh
+mise run sim -- --samples build/library                       # 產生合成的書庫（8 本 EPUB、3 本 PDF）
+mise run sim -- --library build/library --out build/out 腳本.txt
+```
+
+`--data` 指定 Zen 的資料夾（預設 `<輸出>/data`，設定、進度、筆跡都在這裡；同一個資料夾重跑會接著上次的狀態），
+`--font` 指定字型（預設 `assets/fonts/Iansui-Regular.ttf`）。
+
+腳本一行一個動作，`#` 之後是註解，座標是目前方向下的螢幕像素：
+
+| 動作 | 意思 |
+|---|---|
+| `tap x y`、`hold x y` | 點一下、長按 |
+| `swipe x1 y1 x2 y2` | 滑動 |
+| `press forward\|backward\|power` | 翻頁鍵、電源鍵 |
+| `draw x1 y1 x2 y2 …` | 手寫筆畫一筆；`erase …` 按著橡皮擦鍵畫過去 |
+| `wait 秒` | 時間往前走 |
+| `shot 名稱` | 存 `<輸出>/名稱.png` |
+
+跑完每張截圖印一行：這段期間送了幾次更新、其中幾次全畫面閃、更新範圍的外框。改畫面時順便看這行有沒有變大。
+
+截圖（`mise run screenshots`）的腳本在 `packaging/screenshots/`，書是 `zen-sim --samples` 產生的，內文是這個專案自己寫的。
+
+## 在 Kobo 上
+
+- 裝置上的檔案：`/mnt/onboard/.adds/zen/`（`zen`、`zen.sh`、`fonts/`、`LICENSE`，以及 Zen 自己寫的資料，見 `formats.md`），
+  NickelMenu 的項目在 `/mnt/onboard/.adds/nm/zen`。`mise run kobo` 只新增或覆蓋這些檔，不刪裝置上的任何東西。
+- `zen.sh`（`packaging/kobo/`）停掉 Nickel 與 Wi-Fi、執行 Zen，結束後重新開機或把 Nickel 開回來；輸出在 `.adds/zen/zen.log`。
+- 硬體介面（螢幕的 ioctl、觸控與按鍵、前光、電池、休眠）記在 `hardware.md`。還沒在實機確認的：時鐘的時區、橫式時翻頁鍵要不要對調。
+
+## 程式結構
+
+| 模組 | 內容 |
+|---|---|
+| `base` | 幾何、數值轉換（lint 擋掉 `as` 與整數除法，一律經這裡）、紀錄、原子寫檔 |
+| `render` | 灰階畫布與點陣化（自己寫的反鋸齒）、圖示（`assets/icons/` 的 SVG）、圖片解碼、文字（HarfRust 排字、skrifa 取字形） |
+| `data` | 書庫（掃描、識別碼、閱讀進度）、書籍資料、設定、筆跡 |
+| `document` | ZIP、寬鬆的 XHTML 斷詞、EPUB（套件文件、目錄、內文）、排版（分行、禁則、分頁）、PDF（hayro） |
+| `app` | `App`：畫面堆疊、指令、重畫與差異更新；`Platform` 介面 |
+| `ui` | 書庫首頁、閱讀畫面（EPUB／PDF、目錄、手寫筆）、選單與對話框、共用元件 |
+| `input` | 觸控、筆、按鍵的事件型別 |
+| `device` | 原始輸入事件的解碼（各平台都編譯、有測試）；`device::kobo` 只在 Linux 編譯：螢幕、輸入執行緒、前光、電池、時鐘、休眠 |
+| `sim` | 模擬器、操作腳本、合成的書庫 |
+
+畫面更新：每次重畫整張畫布，跟螢幕上的內容比對出變動的矩形，只送那一塊；疊加的選單與對話框關掉時用一般更新，
+關掉整頁（例如從閱讀回書庫）時全畫面重刷，翻頁每 `full-refresh-every` 頁重刷一次。筆跡直接畫在畫布上、用最快的 DU 波形送出。
