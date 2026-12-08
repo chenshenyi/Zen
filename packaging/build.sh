@@ -1,6 +1,6 @@
 #!/bin/sh
 # 編譯 Kobo 版並組好 target/zen-dist：
-#   target/zen-dist/zen/   → 裝置上的 /mnt/onboard/.adds/zen/（執行檔、啟動腳本、字型與授權）
+#   target/zen-dist/zen/   → 裝置上的 /mnt/onboard/.adds/zen/（執行檔、啟動腳本、字型、授權與 VERSION）
 #   target/zen-dist/nm/zen → 裝置上的 /mnt/onboard/.adds/nm/zen（NickelMenu 的選單項目）
 set -eu
 cd "$(dirname "$0")/.."
@@ -18,6 +18,10 @@ cp packaging/kobo/zen.sh "$dist/zen/zen.sh"
 chmod 755 "$dist/zen/zen" "$dist/zen/zen.sh"
 cp assets/fonts/Iansui-Regular.ttf assets/fonts/Iansui-OFL.txt "$dist/zen/fonts/"
 cp LICENSE "$dist/zen/LICENSE"
+# 「版本 commit」，Zen Management 安裝時拿來比較 Kobo 上的版本（不在 git 裡建置時沒有 commit）
+pkgid="$(cargo pkgid --quiet)"
+commit="$(git rev-parse --short HEAD 2>/dev/null || true)"
+printf '%s %s\n' "${pkgid##*[#@]}" "$commit" >"$dist/zen/VERSION"
 cp packaging/kobo/nickelmenu "$dist/nm/zen"
 
 # 執行檔裡不能留這台電腦的路徑或使用者名稱

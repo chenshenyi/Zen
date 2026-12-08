@@ -11,7 +11,7 @@
 | 任務 | 做什麼 |
 |---|---|
 | `mise run kobo` | 編譯 Kobo 版、複製到接上 USB 的 Kobo，再退出（`-- --no-eject` 不退出） |
-| `mise run build` | 只編譯並組好 `target/zen-dist/`（`zen/` 對應裝置上的 `.adds/zen/`，`nm/zen` 是 NickelMenu 的選單項目） |
+| `mise run build` | 只編譯並組好 `target/zen-dist/`（`zen/` 對應裝置上的 `.adds/zen/`，含 `VERSION`：「版本 commit」；`nm/zen` 是 NickelMenu 的選單項目）；Zen Management 打包時把它放進 .app，「安裝 Zen」從那裡複製 |
 | `mise run sim -- <參數>` | 模擬器（下一節） |
 | `mise run screenshots` | 重新產生 `docs/screenshots/` |
 | `mise run check` | commit 前的全部檢查：格式、LFS 大檔、密鑰、資料夾規模、Mac 與 Kobo 目標的 clippy、測試、cargo-deny、cargo-machete |
