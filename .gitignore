@@ -1,0 +1,14 @@
+.DS_Store
+.claude/settings.local.json
+
+# 模擬器輸出、截圖暫存等本機產物
+build/
+
+# Rust 編譯產物
+/target/
+
+# mise 的個人覆寫
+*.local.toml
+
+# sloc-guard（mise run tree／Claude hook）的本機快取
+.sloc-guard/

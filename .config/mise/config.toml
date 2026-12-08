@@ -1,0 +1,111 @@
+# 這個 repo 唯一的指令入口：mise run <task>（mise tasks 列出全部）。新 clone 先 `mise trust`。
+#
+#     mise run kobo               編譯 Kobo 版、安裝到接上 USB 的 Kobo（/Volumes/KOBOeReader）並退出（日常只需要這個）
+#     mise run build              只編譯 Kobo 版並組好 target/zen-dist（不安裝）
+#     mise run sim -- <腳本>      在 Mac 上用模擬器跑操作腳本，截圖存 PNG（docs/development.md）
+#     mise run screenshots        重新產生 docs/screenshots/ 的截圖（合成的書）
+#     mise run fmt                格式化 Rust
+#     mise run check              commit 前跑：格式、LFS 大檔、密鑰、資料夾規模、lint（Mac 與 Kobo）、測試、依賴檢查
+
+[hooks]
+# 每個 clone 在 mise install 後都用 repo 的 git hooks（.config/git/hooks）與 Git LFS；
+# LFS 自己的 hook 不安裝，由 .config/git/hooks 呼叫
+postinstall = "git config core.hooksPath .config/git/hooks && git lfs install --local --skip-repo"
+
+[tools]
+# Kobo Sage 的目標是 32 位元 ARM、musl 靜態連結：不依賴裝置上的 glibc 與任何 .so，連結器用 Rust 附的 rust-lld
+rust = { version = "1.100.0", components = "clippy,rustfmt,llvm-tools", targets = "armv7-unknown-linux-musleabihf" }
+# 資料夾項目數與檔案長度（.config/sloc-guard.toml）
+"cargo:sloc-guard" = "0.6.0"
+# 依賴的授權、安全公告、來源（.config/deny.toml）與沒用到的依賴
+"aqua:EmbarkStudios/cargo-deny" = "0.22.0"
+"cargo:cargo-machete" = "0.10.1"
+# 二進位素材（.gitattributes）與 commit 前的密鑰掃描（.config/git/betterleaks.toml）
+"aqua:git-lfs/git-lfs" = "3.8.1"
+"aqua:betterleaks/betterleaks" = "1.10.1"
+
+[env]
+ZEN_TARGET = "armv7-unknown-linux-musleabihf"
+
+[tasks.install]
+description = "安裝 [tools] 的工具（Rust 與 ARM 目標、檢查工具）"
+run = "mise install"
+
+[tasks.build]
+description = "編譯 Kobo 版（release、靜態連結）並組好 target/zen-dist"
+run = "packaging/build.sh"
+
+[tasks.kobo]
+description = "編譯並安裝到接上 USB 的 Kobo，完成後退出（--no-eject 不退出）"
+depends = ["build"]
+run = "packaging/install.sh"
+
+[tasks.sim]
+description = "模擬器：照操作腳本跑一次，截圖存成 PNG（參數接在 -- 後面）"
+run = "cargo run --release --quiet --locked --bin zen-sim --"
+
+[tasks.screenshots]
+description = "重新產生 docs/screenshots/（合成的書、固定時間與電量）"
+run = "packaging/screenshots.sh"
+
+[tasks.fmt]
+description = "格式化 Rust"
+run = "cargo fmt --all -- --config-path .config/rustfmt.toml"
+
+[tasks."fmt:check"]
+description = "檢查 Rust 格式（不改檔）"
+run = "cargo fmt --all --check -- --config-path .config/rustfmt.toml"
+
+[tasks.lint]
+description = "clippy（Cargo.toml 的 [lints] 與 .config/clippy.toml；警告即失敗）"
+run = "cargo clippy --all-targets --locked"
+
+[tasks."lint:kobo"]
+description = "clippy，以 Kobo 的目標檢查（含只在 Linux 編譯的裝置驅動）"
+run = "cargo clippy --locked --target $ZEN_TARGET --bin zen"
+
+[tasks.test]
+description = "cargo test"
+run = "cargo test --locked"
+
+[tasks.tree]
+description = "資料夾項目數與檔案長度（超過 12 個或 400 行失敗，超過 5 個警告）"
+run = "sloc-guard check --config .config/sloc-guard.toml --color never"
+
+[tasks.deny]
+description = "依賴的授權、安全公告、重複版本與來源"
+run = "cargo deny --config .config/deny.toml check"
+
+[tasks.machete]
+description = "找出沒用到的依賴"
+run = "cargo machete"
+
+[tasks.secrets]
+description = "掃描這個 clone 所有 commit 有沒有密鑰（betterleaks）"
+run = "betterleaks git --no-banner --redact --log-level warn --config .config/git/betterleaks.toml ."
+
+[tasks."secrets:staged"]
+description = "掃描這次要 commit 的變更；git pre-commit hook 呼叫"
+run = "betterleaks git --staged --pre-commit --no-banner --redact --log-level warn --config .config/git/betterleaks.toml ."
+
+[tasks."lint:large-files"]
+description = "index 裡沒有超過上限、又沒走 Git LFS 的檔案"
+run = ".config/git/large-files.sh"
+
+[tasks."lint:large-files:staged"]
+description = "同上，只看這次要 commit 的檔案；git pre-commit hook 呼叫"
+run = ".config/git/large-files.sh --staged"
+
+[tasks.check]
+description = "commit 前跑的全部檢查，依序執行"
+run = [
+  { task = "fmt:check" },
+  { task = "lint:large-files" },
+  { task = "secrets" },
+  { task = "tree" },
+  { task = "lint" },
+  { task = "lint:kobo" },
+  { task = "test" },
+  { task = "deny" },
+  { task = "machete" },
+]

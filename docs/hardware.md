@@ -1,0 +1,79 @@
+# Kobo Sage 的硬體介面
+
+Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件記錄驅動螢幕、觸控、按鍵、前光、電池與休眠需要的
+**介面事實**（裝置路徑、ioctl 編號與結構格式、sysfs 檔案、事件代碼），是 Linux 核心與 Kobo 韌體對外的 ABI。
+程式碼依這份文件撰寫（`src/device/`）。
+
+## 螢幕
+
+- 1440×1920 像素、300 DPI、16 階灰階 E Ink。直式時以 Kobo 標誌在下方為正。
+- 顯示控制器是 Allwinner 的 sunxi「disp2」，不是 i.MX 的 mxcfb：
+  1. 開 `/dev/fb0` 讀 `FBIOGET_VSCREENINFO`（`0x4600`）、`FBIOGET_FSCREENINFO`（`0x4602`），只用來取得解析度。
+  2. 從 `/dev/ion` 配置畫面緩衝區：`ION_IOC_ALLOC`（`_IOWR('I', 0, struct ion_allocation_data)`，heap mask 4＝carveout，
+     對齊 4096）→ `ION_IOC_MAP`（`_IOWR('I', 2, struct ion_fd_data)`）取得可 mmap 的 fd → `mmap`（讀寫、共享）。
+     結束時 `munmap`、關 fd、`ION_IOC_FREE`（`_IOWR('I', 1, struct ion_handle_data)`）。
+  3. 每次更新對 `/dev/disp` 送 `DISP_EINK_UPDATE2`（`0x0406`，參數是指向 `disp_eink_update2` 結構的指標），
+     等待完成用 `DISP_EINK_WAIT_FRAME_SYNC_COMPLETE`（`0x4014`，參數是 frame id）。
+- 緩衝區是每像素 1 位元組的灰階（`DISP_FORMAT_8BIT_GRAY` = `0x50`），一列長度等於寬度。
+  **旋轉由驅動做**：更新結構的 `rotate` 指向「90 × 旋轉值」，緩衝區永遠照目前的邏輯方向（直式 1440 寬）排列；
+  直式時寫入的旋轉值是 1（「啟動旋轉」），旋轉 90 度時寬高互換。
+- `disp_eink_update2`（32 位元 ARM 的欄位依序）：`area` 指標（`x_top`、`y_top`、`x_bottom`、`y_bottom`，四個 u32，右下含）、
+  `layer_num`（1）、`update_mode`（波形＋旗標）、`lyr_cfg2` 指標、`frame_id` 指標（u32，驅動寫回）、`rotate` 指標（u32）、`cfa_use`（0）。
+- 圖層設定 `disp_layer_config2`：`info`、`enable`（true）、`channel`（0）、`layer_id`（1）。`info` 是 `disp_layer_info2`：
+  `mode`（0＝buffer）、`zorder`（0）、`alpha_mode`（1）、`alpha_value`（0xFF）、`screen_win`（x、y 為 i32，寬高 u32）、
+  `b_trd_out`（false）、`out_trd_mode`（0）、`fb`（見下）、`id`（0）、`atw`（`used` bool、`mode` i32、`b_row` u32、`b_col` u32、`colf_fd` i32，全 0）。
+  `fb` 是 `disp_fb_info2`：`fd`（0）、`y8_fd`（ion 的 fd）、`size[3]`（第一個是寬高，其餘 0）、`align[3]`（0）、
+  `format`（0x50）、`color_space`（`DISP_GBR_F` = 0x200）、`trd_right_fd`（0）、`pre_multiply`（true）、
+  `crop`（x、y、寬、高四個 i64，寬高要左移 32 位元＝定點數）、`flags`（0）、`scan`（0）、`eotf`（`DISP_EOTF_GAMMA22` = 4）、
+  `depth`、`fbd_en`、`metadata_fd`、`metadata_size`、`metadata_flag`（全 0）。`fb` 在 C 裡跟一個 u32 顏色共用 union。
+  旋轉 90 度時 `screen_win`、`size[0]`、`crop` 的寬高都要互換。
+- 波形（`update_mode` 低位）：INIT 0x01、DU 0x02（只有黑白，快）、GC16 0x04（全閃、16 階）、A2 0x10（最快、黑白）、
+  GL16 0x20（介面用、不閃）、GLR16 0x40、GLD16 0x80、GU16 0x84、GCK16 0x90、GLK16 0x94（深色模式的 GC16／GL16）。
+- 旗標：部分更新 `0x400`（全畫面重刷以外都要帶）、不合併 `0x8000_0000`（全畫面重刷時帶）、
+  黑白 `0x0040_0000`（A2 時帶）、REGAL `0x0008_0000`（GLR16、GLD16 時帶）、Y1 抖色 `0x0180_0000`。
+
+## 觸控與手寫筆
+
+- 觸控面板是 Elan，事件裝置 `/dev/input/by-path/platform-2-0010-event`（找不到時用 `/dev/input/event1`）。
+- Linux multi-touch protocol B：`ABS_MT_TRACKING_ID`（0x39，-1 表示離開）、`ABS_MT_POSITION_X`（0x35）、`ABS_MT_POSITION_Y`（0x36）、
+  `ABS_MT_PRESSURE`（0x3a）、`ABS_MT_TOOL_TYPE`（0x37：0 手指、1 筆），每組以 `EV_SYN`／`SYN_REPORT` 結束。
+  面板只在數值改變時送事件，沒送的欄位沿用上一組的值。
+- 座標轉換（直式、旋轉值 1）：面板的 X、Y 互換；換完的 X 軸要鏡像（`螢幕 x = 寬 − 1 − 面板的 Y`、`螢幕 y = 面板的 X`）。
+  其他方向：旋轉值為奇數時互換 X、Y；X 軸在旋轉值 0、1 時鏡像，Y 軸在旋轉值 0、3 時鏡像。寬高取目前方向的。
+- 手寫筆（Kobo Stylus）走同一個裝置、`ABS_MT_TOOL_TYPE` 是 1。筆的接觸偶爾會在一組報告裡消失再出現，
+  短時間（約 0.1 秒）內、距離很近（約 3 公釐）就重新接上的要當成同一筆畫。筆身按鈕：橡皮擦 `331`（另一顆 `332` 不使用）。
+- `struct input_event` 在 32 位元 ARM 上是 16 位元組：秒（i32）、微秒（i32）、type（u16）、code（u16）、value（i32）。
+
+## 按鍵
+
+- 翻頁鍵在 `/dev/input/by-path/platform-gpio-keys-event`（找不到時 `/dev/input/event0`）：`KEY_BACKWARD` 193、`KEY_FORWARD` 194。
+  直式時 193 是上一頁；轉成橫式的兩個方向之一時兩顆要對調（跟著手持方向）。
+- 電源鍵在 `/dev/input/by-path/platform-bd71828-pwrkey.6.auto-event`（或 `.4.auto`、無編號的版本）：`KEY_POWER` 116。
+- 皮套磁鐵（睡眠套）：按鍵代碼 59 或 35，按下＝闔上、放開＝打開。
+- 重力感應：`EV_MSC`／`MSC_RAW`，值 0x17～0x1a 依序是直式朝下、直式朝上、橫式向右、橫式向左。
+- 事件值：0 放開、1 按下、2 重複。
+
+## 前光
+
+- 亮度：寫 0～100 的整數到 `/sys/class/backlight/mxc_msp430.0/brightness`。
+- 色溫：寫 0～10 的整數到 `/sys/class/leds/aw99703-bl_FL1/color`，0 最冷、10 最暖。
+
+## 電池
+
+- `/sys/class/power_supply/bd71827_bat/capacity`（0～100）與 `status`（`Charging`、`Discharging`、`Full`…）。
+
+## 啟動、退出與休眠
+
+- 從 NickelMenu 啟動：在 `/mnt/onboard/.adds/nm/` 放一個設定檔，一行
+  `menu_item:main:Zen:cmd_spawn:quiet:/mnt/onboard/.adds/zen/zen.sh`。
+- 啟動腳本要做的事：記下 Nickel 行程的環境變數（`/proc/<pid>/environ` 裡的 `INTERFACE`、`WIFI_MODULE`、`NICKEL_HOME`、`LANG`），
+  `sync`，結束 Nickel 與它的輔助行程（`nickel`、`hindenburg`、`sickel`、`fickel`、`adobehost`、`foxitpdf`、`iink`、`dhcpcd-dbus`、`dhcpcd`、`fmon`），
+  關掉 Wi-Fi，執行 Zen。Zen 結束後依它留下的標記檔重新開機或關機，否則重新啟動 Nickel。
+- 讀 `/mnt/onboard/.kobo/version`（逗號分隔，第 6 欄是型號）可以確認是 Sage（383）。
+- Sage 的 Wi-Fi 模組是 `wlan_drv_gen4m`：關閉時結束 `udhcpc`、`wpa_cli -i <介面> terminate`、`ifconfig <介面> down`，
+  再寫 `0` 到 `/dev/wmtWifi`（這個模組不卸載）。
+- 重新啟動 Nickel：`LD_LIBRARY_PATH=/usr/local/Kobo`，在 `/` 底下背景執行 `/usr/local/Kobo/hindenburg` 與
+  `/usr/local/Kobo/nickel -platform kobo -skipFontLoad`，再 `udevadm trigger`。開機動畫是 `/etc/init.d/on-animator.sh`。
+- 休眠：寫 `1` 到 `/sys/power/state-extended`，等 2 秒、`sync`，寫 `mem` 到 `/sys/power/state`（醒來後才返回），
+  再寫 `0` 到 `/sys/power/state-extended`。
+- 時區：時鐘用 `/etc/localtime`（尚未在實機確認是否等於 Nickel 裡設定的時區）。

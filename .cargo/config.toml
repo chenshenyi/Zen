@@ -1,0 +1,10 @@
+[build]
+warnings = "deny"
+
+[env]
+CLIPPY_CONF_DIR = { value = ".config", force = true, relative = true }
+
+# Kobo Sage：32 位元 ARM（cortex-a8 的指令集：ARMv7、VFPv3、NEON，所有 Kobo 都有），musl 靜態連結，用 Rust 附的 rust-lld，不需要 ARM 的 GCC 或 zig
+[target.armv7-unknown-linux-musleabihf]
+linker = "rust-lld"
+rustflags = ["-C", "target-cpu=cortex-a8"]

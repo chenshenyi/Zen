@@ -1,0 +1,33 @@
+name: 問題回報
+description: 功能沒照說明運作、畫面有問題、當掉
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **請不要附上有版權的書檔，或看得到真實書名、帳號、序號的截圖。** 需要舉例時用合成的書。
+  - type: textarea
+    id: what
+    attributes:
+      label: 發生了什麼
+      description: 實際看到的結果，與你預期的結果。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重現步驟
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: info.log
+      description: Kobo 上 `.adds/zen/info.log` 的相關內容（先去掉書名等個人資料）。
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: 版本（commit）與 Kobo 韌體版本
+    validations:
+      required: true
