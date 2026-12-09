@@ -87,7 +87,7 @@ Zen 寫檔一律經 `base::storage::write_atomically`：同一個資料夾寫暫
 | `[sort]` `by` | `"recent"` | 書庫排序：`recent`（最近閱讀）、`added`（加入時間）、`file`（檔名）、`field`（自訂欄位） |
 | `[sort]` `field` | `""` | `by = "field"` 時的欄位名稱 |
 | `[sort]` `descending` | `false` | 反過來排；沒有值的書不論正反都在最後 |
-| `[filter]` `field`、`value` | `""` | 只列出 `field` 欄位有 `value` 這個值的書（數字照 Zen 顯示的寫法比對）；`field` 空白時不篩選 |
+| `[filter]` `"欄位" = ["值", …]` | 空 | 只列出符合的書：同一個欄位列的值符合任一個就算（OR），列出的每個欄位都要符合（AND）；數字照 Zen 顯示的寫法比對。沒有欄位時不篩選。舊版的 `field = "欄位"`、`value = "值"` 也讀得懂（存回時改成新格式） |
 
 舊版的 `sort = "recent"`（字串）也讀得懂：`title`、`author` 變成依「書名」「作者」欄位排序。
 

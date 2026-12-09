@@ -22,10 +22,9 @@ pub enum Refresh {
 /// 選單與對話框送出的動作；App 處理全域的，其他交給最上層的畫面（`Screen::act`）
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// 書庫：改排序、打開篩選的欄位清單、選了一個欄位（列出它的值）、套用篩選
+    /// 書庫：改排序、打開篩選畫面、套用篩選
     Sort(Sort),
     ShowFilter,
-    PickFilterField(String),
     Filter(Filter),
     /// 順時針轉 90 度；轉 180 度（上下顛倒）
     Rotate,

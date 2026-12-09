@@ -1,12 +1,13 @@
 //! 書庫首頁：依設定篩選、排序的書單，分頁；上方有篩選、排序與主選單。排序與篩選都可以用自訂欄位。
 
+pub mod filter;
 pub mod rows;
 
 use crate::app::{Action, Command, Context, Refresh, Screen};
 use crate::base::geometry::Rect;
 use crate::base::numeric::{index, quotient, quotient_usize};
 use crate::data::library::order;
-use crate::data::settings::{Filter, Sort, SortBy};
+use crate::data::settings::{Sort, SortBy};
 use crate::input::Button;
 use crate::input::gesture::{Direction, Gesture};
 use crate::render::graphics::Canvas;
@@ -15,7 +16,6 @@ use crate::ui::overlays::light::LightDialog;
 use crate::ui::overlays::menu::{Menu, MenuItem};
 use crate::ui::overlays::notice::Notice;
 use crate::ui::reader;
-use crate::ui::reader::contents::Contents;
 use crate::ui::theme::{BAR_HEIGHT, BLACK, BODY_SIZE, GRAY, PADDING, ROW_HEIGHT, SMALL_SIZE};
 use crate::ui::widgets::bar::{pager, top_bar};
 use crate::ui::widgets::hits::Hits;
@@ -142,8 +142,7 @@ impl Screen for Home {
             );
         }
         let filter = &context.settings.filter;
-        let shown_filter =
-            if filter.is_active() { format!("　{}：{}", filter.field, filter.value) } else { String::new() };
+        let shown_filter = if filter.is_active() { format!("　{}", filter.label()) } else { String::new() };
         let info = format!("{} 本　依{}排序{shown_filter}", books.len(), context.settings.sort.label());
         pager(
             canvas,
@@ -187,8 +186,9 @@ impl Screen for Home {
                 self.page = 0;
                 vec![Command::Redraw(Refresh::Partial)]
             }
-            Action::ShowFilter => vec![filter_fields(context)],
-            Action::PickFilterField(field) => vec![filter_values(context, &field)],
+            Action::ShowFilter => {
+                vec![Command::Push(Box::new(filter::FilterPicker::new(context.settings.filter.clone())))]
+            }
             Action::ShowLight => vec![Command::Push(Box::new(LightDialog::default()))],
             Action::RescanLibrary => {
                 context.rescan();
@@ -214,29 +214,4 @@ impl Screen for Home {
             | Action::Handwriting => Vec::new(),
         }
     }
-}
-
-/// 篩選的第一層：選一個欄位
-fn filter_fields(context: &Context) -> Command {
-    let current = &context.settings.filter;
-    let mut choices = vec![("不篩選".to_owned(), Action::Filter(Filter::default()))];
-    choices.extend(
-        context.library.fields.iter().map(|field| (field.name.clone(), Action::PickFilterField(field.name.clone()))),
-    );
-    let selected =
-        if current.is_active() { choices.iter().position(|(name, _)| *name == current.field) } else { Some(0) };
-    Command::Push(Box::new(Contents::choices("篩選", choices, selected)))
-}
-
-/// 篩選的第二層：這個欄位出現過的值
-fn filter_values(context: &Context, field: &str) -> Command {
-    let current = &context.settings.filter;
-    let mut choices = vec![("全部".to_owned(), Action::Filter(Filter::default()))];
-    choices.extend(order::values_of(&context.library, field).into_iter().map(|(value, count)| {
-        let filter = Filter { field: field.to_owned(), value: value.clone() };
-        (format!("{value}（{count}）"), Action::Filter(filter))
-    }));
-    let chosen = Action::Filter(current.clone());
-    let selected = choices.iter().position(|(_, choice)| *choice == chosen);
-    Command::Push(Box::new(Contents::choices(field, choices, selected)))
 }

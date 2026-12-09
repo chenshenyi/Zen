@@ -1,4 +1,4 @@
-//! 書庫的排序與篩選：依最近閱讀、加入時間、檔名或任一個自訂欄位排序；只留某個欄位有某個值的書。
+//! 書庫的排序與篩選：依最近閱讀、加入時間、檔名或任一個自訂欄位排序；只留符合篩選的書（`Filter`）。
 //! 數字欄位照大小、文字欄位照字碼；多個值的欄位用第一個值；沒有值的書不論正反都排最後。
 
 use std::cmp::Ordering;
@@ -56,7 +56,7 @@ pub fn values_of(library: &Library, field: &str) -> Vec<(String, usize)> {
 
 /// 這本書符不符合篩選（沒有篩選時都符合）
 fn matches(book: &Book, filter: &Filter) -> bool {
-    !filter.is_active() || book.values(&filter.field).iter().any(|value| value.to_string() == filter.value)
+    filter.matches(|field| book.values(field).iter().map(ToString::to_string).collect())
 }
 
 #[cfg(test)]
@@ -107,11 +107,16 @@ mod tests {
     #[test]
     fn filters_on_any_of_the_values_and_lists_choices() {
         let library = library();
-        let shelf = |value: &str| Filter { field: "書櫃".to_owned(), value: value.to_owned() };
+        let shelf = |value: &str| Filter::one("書櫃", value);
         assert_eq!(order(&library, &Sort::default(), &shelf("小說")), ["b", "a"]);
         assert_eq!(order(&library, &Sort::default(), &shelf("長篇")), ["b"]);
-        let numbers = Filter { field: "集數".to_owned(), value: "2".to_owned() };
+        let numbers = Filter::one("集數", "2");
         assert_eq!(order(&library, &Sort::default(), &numbers), ["b"]);
+        let mut either = shelf("講義");
+        either.toggle("書櫃", "長篇");
+        assert_eq!(order(&library, &Sort::default(), &either), ["c", "b"], "同一個欄位：講義或長篇");
+        either.toggle("集數", "2");
+        assert_eq!(order(&library, &Sort::default(), &either), ["b"], "不同欄位：還要集數是 2");
         let choices = |field| values_of(&library, field);
         assert_eq!(choices("書櫃"), [("小說".to_owned(), 2), ("講義".to_owned(), 1), ("長篇".to_owned(), 1)]);
         assert_eq!(choices("集數"), [("2".to_owned(), 1), ("10".to_owned(), 1)], "數字照大小");

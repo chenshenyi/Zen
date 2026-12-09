@@ -1,13 +1,17 @@
 # 文件用的截圖：書庫、篩選、選單、前光、EPUB 閱讀、目錄、PDF 與手寫筆
 shot home
 tap 1110 66      # 篩選
-shot filter
 tap 700 552      # 書櫃
+tap 700 312      # 勾選第一個值
+tap 700 432      # 再勾第二個值（同一個欄位：符合任一個）
 shot filter-values
-tap 700 312      # 小說
+tap 66 66        # 回到欄位清單
+shot filter
+tap 66 66        # 返回書庫，套用篩選
 shot filtered
 tap 1110 66
-tap 700 192      # 不篩選
+tap 700 192      # 清除全部條件
+tap 66 66
 tap 1368 66      # 主選單
 shot main-menu
 tap 1100 200     # 前光
@@ -18,7 +22,7 @@ shot reading
 tap 1300 1000    # 下一頁
 tap 700 1000     # 叫出上方列
 shot reading-menu
-tap 1110 66      # 目錄
+tap 144 1860     # 目錄（下方分頁列）
 shot contents
 tap 400 500      # 第二章
 tap 1300 1000
@@ -30,8 +34,9 @@ shot pdf
 draw 300 900 500 950 700 900 900 1000
 draw 300 1100 1100 1100
 shot pdf-ink
+press forward    # 結束手寫模式（筆一碰就進入）
 tap 700 1000     # 叫出上方列
-tap 1110 66      # 目錄（PDF 的大綱）
+tap 144 1860     # 目錄（PDF 的大綱）
 shot pdf-contents
 tap 400 430      # 第三講
 shot pdf-lecture-3

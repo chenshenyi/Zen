@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::base::storage::write_atomically;
 
+mod filter;
+pub use filter::Filter;
+
 pub const FILE_NAME: &str = "settings.toml";
 
 /// 書庫依什麼排序
@@ -80,21 +83,6 @@ impl From<SortInput> for Sort {
                 _ => Self::default(),
             },
         }
-    }
-}
-
-/// 書庫的篩選：只顯示 `field` 欄位有 `value` 這個值的書；`field` 空白時不篩選
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(default, rename_all = "kebab-case")]
-pub struct Filter {
-    pub field: String,
-    pub value: String,
-}
-
-impl Filter {
-    #[must_use]
-    pub const fn is_active(&self) -> bool {
-        !self.field.is_empty()
     }
 }
 
@@ -204,7 +192,8 @@ mod tests {
         assert_eq!(settings.light, Light { warmth: 7, ..Light::default() });
         assert_eq!(settings.sort, Sort::default());
         settings.sort = Sort { descending: true, ..Sort::field("集數") };
-        settings.filter = Filter { field: "書櫃".to_owned(), value: "小說".to_owned() };
+        settings.filter = Filter::one("書櫃", "小說");
+        settings.filter.toggle("作者", "某某");
         settings.save(directory).unwrap();
         assert_eq!(Settings::load(directory).unwrap(), settings);
     }

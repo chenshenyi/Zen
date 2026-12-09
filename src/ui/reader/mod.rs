@@ -396,7 +396,6 @@ impl Screen for Reader {
             Action::DeleteJump(index) => self.delete_jump(index, context),
             Action::Sort(_)
             | Action::ShowFilter
-            | Action::PickFilterField(_)
             | Action::Filter(_)
             | Action::Rotate
             | Action::Flip

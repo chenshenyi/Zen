@@ -1,5 +1,5 @@
 //! 清單畫面：閱讀的目錄（依層級縮排，目前讀到的那一項左邊有黑條，點一項跳過去），
-//! 也用在書庫的篩選（點一項送出對應的動作）。
+//! 也用在跳轉標記的名稱（點一項送出對應的動作）。
 
 use super::document::Entry;
 use crate::app::{Action, Command, Context, Refresh, Screen};
