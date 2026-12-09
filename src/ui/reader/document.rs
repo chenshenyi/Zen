@@ -58,8 +58,8 @@ pub trait Document: fmt::Debug {
     fn current_entry(&self) -> Option<usize>;
     fn go_to_entry(&mut self, entry: usize, frame: Rect, context: &Context);
 
-    /// 畫面送出後的空檔：預先準備翻頁可能用到的東西
-    fn prepare(&mut self, _frame: Rect, _context: &Context) {}
+    /// 畫面送出後的空檔：預先準備翻頁可能用到的東西；`targets` 是這頁跳轉標記要去的位置
+    fn prepare(&mut self, _frame: Rect, _context: &Context, _targets: &[Position]) {}
 
     /// 頁面要不要佔滿整個螢幕（PDF 本身有留白，不再加邊界）
     fn full_bleed(&self) -> bool {

@@ -148,6 +148,14 @@ impl Reader {
             .collect()
     }
 
+    /// 這頁的標記要去的位置（預先準備用）
+    pub(super) fn jump_targets(&self, context: &Context) -> Vec<Position> {
+        self.jumps_here(context)
+            .into_iter()
+            .filter_map(|index| self.progress.jumps.get(index).map(|jump| jump.to))
+            .collect()
+    }
+
     /// 頁尾左邊由左到右畫這頁的標記（黑框白底的按鈕）；回傳有沒有標記。上下列開著時不收點擊（被蓋住）
     pub(super) fn draw_jumps(&mut self, canvas: &mut Canvas, context: &Context, area: Rect) -> bool {
         let here = self.jumps_here(context);

@@ -1,10 +1,10 @@
-//! PDF 的頁：整頁畫成圖後快取最近幾頁，畫完目前這頁就在背景執行緒先畫下一頁，翻頁時直接拿來用。
+//! PDF 的頁：整頁畫成圖後快取最近幾頁。畫面送出後在背景先畫下一頁、這頁跳轉標記要去的頁、上一頁，翻頁或跳轉時直接拿來用。
 //! 手寫筆的筆畫以頁面比例存，直接畫在畫布上並只更新那一小塊（黑白快速模式），抬筆後存檔。
 
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::thread::{self, JoinHandle};
+use std::sync::atomic::AtomicU32;
 
 use hayro::hayro_syntax::Pdf;
 
@@ -13,21 +13,25 @@ use crate::app::Context;
 use crate::base::geometry::{Point, Rect};
 use crate::base::log::warn;
 use crate::base::numeric::{ceil, f32_from_i32, f32_from_usize, index, multiply_add, quotient, signed};
+use crate::base::timing::Laps;
 use crate::data::ink::{Ink, Stroke};
 use crate::data::library::Position;
 use crate::document::pdf::PdfFile;
 use crate::document::pdf::outline::{OutlineEntry, outline};
+use crate::document::pdf::prefetch::Prefetcher;
 use crate::input::Phase;
 use crate::render::graphics::Canvas;
 use crate::render::graphics::stroke::segment;
 use crate::ui::theme::BLACK;
 
-/// 快取幾頁（目前、下一頁、上一頁）
-const CACHE: usize = 3;
+/// 快取幾頁（目前、下一頁、上一頁、跳轉標記要去的頁）
+const CACHE: usize = 6;
 /// 橡皮擦的半徑（像素）
 const ERASER: f32 = 24.0;
 
 type Bounds = (i32, i32);
+
+static RENDERS: AtomicU32 = AtomicU32::new(0);
 
 pub struct PdfDocument {
     file: PdfFile,
@@ -37,7 +41,7 @@ pub struct PdfDocument {
     page: usize,
     count: usize,
     cache: Vec<(usize, Bounds, Arc<Canvas>)>,
-    pending: Option<(usize, Bounds, JoinHandle<Option<Canvas>>)>,
+    prefetcher: Prefetcher,
     /// 目前這頁畫在螢幕上的位置
     placed: Rect,
     ink: Ink,
@@ -70,6 +74,7 @@ impl PdfDocument {
         }
         let outline = outline(&pdf);
         Ok(Self {
+            prefetcher: Prefetcher::start(file.clone()),
             file,
             pdf,
             id: id.to_owned(),
@@ -77,7 +82,6 @@ impl PdfDocument {
             page: 0,
             count,
             cache: Vec::new(),
-            pending: None,
             placed: Rect::default(),
             ink: Ink::load(&context.paths.data, id),
             ink_unsaved: false,
@@ -103,32 +107,32 @@ impl PdfDocument {
         if let Some((_, _, canvas)) = self.cache.iter().find(|(cached, size, _)| *cached == page && *size == bounds) {
             return Some(Arc::clone(canvas));
         }
-        let canvas = Arc::new(self.file.render(&self.pdf, page, bounds)?);
+        let laps = Laps::start();
+        let canvas = self.file.render(&self.pdf, page, bounds);
+        laps.report(&RENDERS, format_args!("畫 PDF 第 {} 頁（等不到背景）", page + 1));
+        let canvas = Arc::new(canvas?);
         self.remember(page, bounds, Arc::clone(&canvas));
         Some(canvas)
     }
 
-    /// 收背景執行緒的結果：畫完了就收；`wanted` 是現在就要的那頁，還沒畫完就等它
+    /// 收背景畫好的頁；`wanted` 是現在就要的那頁，已經排了就等它
     fn harvest(&mut self, wanted: Option<(usize, Bounds)>) {
-        let Some((page, bounds, handle)) = self.pending.take() else { return };
-        if !handle.is_finished() && wanted != Some((page, bounds)) {
-            self.pending = Some((page, bounds, handle));
-            return;
-        }
-        if let Ok(Some(canvas)) = handle.join() {
+        for ((page, bounds), canvas) in self.prefetcher.collect(wanted) {
             self.remember(page, bounds, Arc::new(canvas));
         }
     }
 
-    fn prefetch(&mut self, page: usize, bounds: Bounds) {
+    /// 背景依序畫這些頁（已快取的、超出範圍的略過）
+    fn prefetch(&mut self, pages: &[usize], bounds: Bounds) {
         self.harvest(None);
-        let cached = self.cache.iter().any(|(cached, size, _)| *cached == page && *size == bounds);
-        if page >= self.count || cached || self.pending.is_some() {
-            return;
+        let mut wanted: Vec<(usize, Bounds)> = Vec::new();
+        for page in pages.iter().copied() {
+            let cached = self.cache.iter().any(|(cached, size, _)| *cached == page && *size == bounds);
+            if page < self.count && !cached && !wanted.contains(&(page, bounds)) {
+                wanted.push((page, bounds));
+            }
         }
-        let file = self.file.clone();
-        let handle = thread::spawn(move || file.document().ok().and_then(|pdf| file.render(&pdf, page, bounds)));
-        self.pending = Some((page, bounds, handle));
+        self.prefetcher.request(wanted);
     }
 
     fn page_number(&self) -> u32 {
@@ -185,7 +189,19 @@ impl Document for PdfDocument {
             let stroke = stroke.clone();
             self.draw_stroke(canvas, &stroke);
         }
-        self.prefetch(self.page + 1, bounds);
+    }
+
+    /// 下一頁最常用、再來是這頁跳轉標記要去的頁、最後是上一頁；快取放得下的頁數為止
+    fn prepare(&mut self, frame: Rect, _context: &Context, targets: &[Position]) {
+        let mut pages = vec![self.page + 1];
+        pages.extend(targets.iter().filter_map(|target| match target {
+            Position::Page { page } => usize::try_from(*page).ok(),
+            Position::Text { .. } => None,
+        }));
+        pages.extend(self.page.checked_sub(1));
+        pages.retain(|page| *page != self.page);
+        pages.truncate(CACHE - 1);
+        self.prefetch(&pages, (frame.width(), frame.height()));
     }
 
     fn turn(&mut self, forward: bool, _frame: Rect, _context: &Context) -> bool {

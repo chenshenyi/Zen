@@ -1,7 +1,8 @@
 //! PDF：用 hayro（純 Rust）把一頁畫成灰階畫布，等比例放進指定大小。
-//! 沒內嵌字型的中日文用閱讀器自己的字型代替；檔案內容以 `Arc` 共用，背景執行緒可以另外開一份來預先畫下一頁。
+//! 沒內嵌字型的中日文用閱讀器自己的字型代替；檔案內容以 `Arc` 共用，背景執行緒另外開一份來預先畫接下來可能看的頁（`prefetch`）。
 
 pub mod outline;
+pub mod prefetch;
 
 use std::fs;
 use std::path::{Path, PathBuf};

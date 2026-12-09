@@ -296,7 +296,8 @@ impl Screen for Reader {
 
     fn idle(&mut self, context: &Context) {
         let frame = self.frame(context);
-        self.document.prepare(frame, context);
+        let targets = self.jump_targets(context);
+        self.document.prepare(frame, context, &targets);
     }
 
     fn draw(&mut self, canvas: &mut Canvas, context: &Context) {

@@ -8,12 +8,14 @@ pub mod screen;
 mod tests;
 
 use std::collections::VecDeque;
+use std::sync::atomic::AtomicU32;
 
 pub use context::Context;
 pub use platform::{Platform, Status};
 pub use screen::{Action, Command, Refresh, Screen};
 
 use crate::base::geometry::Rect;
+use crate::base::timing::Laps;
 use crate::input::gesture::{Gesture, Recognizer};
 use crate::input::{Button, Input, Phase, Seconds};
 use crate::render::graphics::Canvas;
@@ -439,6 +441,8 @@ impl<P: Platform> App<P> {
 
     /// 重畫整個畫面，送出有變的部分（`Full` 一律送整個畫面）
     pub fn redraw(&mut self, refresh: Refresh) {
+        static REDRAWS: AtomicU32 = AtomicU32::new(0);
+        let mut laps = Laps::start();
         let (width, height) = self.platform.size();
         if (self.canvas.width(), self.canvas.height()) != (width, height) {
             self.canvas = Canvas::new(width, height, u8::MAX);
@@ -450,10 +454,13 @@ impl<P: Platform> App<P> {
         for screen in self.stack.iter_mut().skip(first) {
             screen.draw(&mut self.canvas, &self.context);
         }
+        laps.lap("畫");
         let changed =
             if refresh == Refresh::Full { Some(self.canvas.rect()) } else { self.canvas.changed_rect(&self.shown) };
+        laps.lap("比對");
         if let Some(rect) = changed {
             self.platform.present(&self.canvas, rect, refresh);
+            laps.lap("送出");
             if self.shown.rect() == self.canvas.rect() {
                 self.shown.copy_rect(&self.canvas, rect);
             } else {
@@ -463,6 +470,8 @@ impl<P: Platform> App<P> {
             if let Some(top) = self.stack.last_mut() {
                 top.idle(&self.context);
             }
+            laps.lap("準備");
         }
+        laps.report(&REDRAWS, format_args!("重畫（{refresh:?}）"));
     }
 }

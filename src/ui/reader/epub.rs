@@ -217,7 +217,7 @@ impl Document for EpubDocument {
     }
 
     /// 快到段尾時先排好下一段、在段首時先排好上一段；離目前超過一段的丟掉，記憶體不隨讀過的段數增加
-    fn prepare(&mut self, frame: Rect, context: &Context) {
+    fn prepare(&mut self, frame: Rect, context: &Context, _targets: &[Position]) {
         let current = self.section;
         self.layouts.retain(|section, _| section.abs_diff(current) <= 1);
         self.contents.retain(|section, _| section.abs_diff(current) <= 1);
@@ -375,10 +375,10 @@ mod tests {
         let frame = Rect::new(80, 80, 1360, 1800);
         document.go_to(Position::Text { chapter: 0, offset: 0 }, frame, &context);
         assert!(!document.layouts.contains_key(&1));
-        document.prepare(frame, &context);
+        document.prepare(frame, &context, &[]);
         assert!(document.layouts.contains_key(&1), "一頁的章：下一章先排好");
         document.go_to(Position::Text { chapter: 2, offset: 0 }, frame, &context);
-        document.prepare(frame, &context);
+        document.prepare(frame, &context, &[]);
         let mut kept: Vec<usize> = document.layouts.keys().copied().collect();
         kept.sort_unstable();
         assert_eq!(kept, [1, 2], "第一章離太遠，丟掉");
