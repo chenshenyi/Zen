@@ -6,7 +6,7 @@
 #     mise run sim -- <腳本>      在 Mac 上用模擬器跑操作腳本，截圖存 PNG（docs/development.md）
 #     mise run screenshots        重新產生 docs/screenshots/ 的截圖（合成的書）
 #     mise run fmt                格式化 Rust
-#     mise run check              commit 前跑：格式、LFS 大檔、密鑰、資料夾規模、lint（Mac 與 Kobo）、測試、依賴檢查
+#     mise run check              推之前跑：格式、LFS 大檔、密鑰、資料夾規模、lint（Mac 與 Kobo）、測試、依賴檢查
 
 [hooks]
 # 每個 clone 在 mise install 後都用 repo 的 git hooks（.config/git/hooks）與 Git LFS；
@@ -104,7 +104,7 @@ description = "同上，只看這次要 commit 的檔案；git pre-commit hook �
 run = ".config/git/large-files.sh --staged"
 
 [tasks.check]
-description = "commit 前跑的全部檢查，依序執行"
+description = "推之前跑的全部檢查，依序執行"
 run = [
   { task = "fmt:check" },
   { task = "lint:large-files" },

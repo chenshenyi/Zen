@@ -22,8 +22,8 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: info.log
-      description: Kobo 上 `.adds/zen/info.log` 的相關內容（先去掉書名等個人資料）。
+      label: zen.log
+      description: Kobo 上 `.local/state/zen/zen.log` 的相關內容（先去掉書名等個人資料）。
       render: text
   - type: input
     id: version

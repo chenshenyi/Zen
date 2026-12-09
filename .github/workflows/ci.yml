@@ -1,4 +1,4 @@
-# 每個 PR 與推到 master 時，在 macOS 上跑跟本機 commit 前一樣的檢查（mise run check）。
+# 每個 PR 與推到 master 時，在 macOS 上跑跟本機推之前一樣的檢查（mise run check）。
 # 第三方 action 釘 commit SHA（tag 可以被改指向），後面註解對應的版本；由 Dependabot（.github/dependabot.yml）每週開 PR。
 name: CI
 

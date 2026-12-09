@@ -1,6 +1,6 @@
 #!/bin/sh
 # 把 target/zen-dist 複製到接上 USB 的 Kobo，然後退出（--no-eject 不退出）。
-# 只新增或覆蓋 Zen 自己的檔案，不刪裝置上的任何東西；設定、閱讀進度與筆跡在 .adds/zen/ 裡、不在 dist 裡，所以不會被蓋掉。
+# 只新增或覆蓋 Zen 自己的檔案，不刪裝置上的任何東西；設定、閱讀進度與筆跡在 XDG 資料夾裡（見 docs/formats.md）、不在 dist 裡，所以不會被蓋掉。
 set -eu
 cd "$(dirname "$0")/.."
 
