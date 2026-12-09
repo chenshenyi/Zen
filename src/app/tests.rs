@@ -1,4 +1,4 @@
-//! App 的定時工作：沒操作一段時間自動休眠、沒有輸入時什麼時候醒來。
+//! App 的定時工作：沒操作一段時間先關前光、再自動休眠、沒有輸入時什麼時候醒來。
 
 use std::path::Path;
 
@@ -46,4 +46,25 @@ fn wakes_only_when_the_clock_changes_or_sleep_is_due() {
     assert!((wake - 10.0).abs() < 0.3, "休眠（點了之後一分鐘）比下一個整分早：{wake}");
     let never = started(root, 0);
     assert!(never.next_wake() <= 60.5, "不自動休眠時只看時鐘");
+}
+
+#[test]
+fn the_front_light_goes_off_before_sleeping_and_comes_back_on_input() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let mut app = started(root, 10);
+    app.context.settings.light_off_after = 3;
+    run(&mut app, "wait 170\n", root).unwrap();
+    assert!(app.platform().light.on, "還沒到三分鐘");
+    let wake = app.next_wake();
+    assert!(wake <= 10.5, "關燈的時間到了要醒來：{wake}");
+    run(&mut app, "wait 20\n", root).unwrap();
+    assert!(!app.platform().light.on, "三分鐘沒操作先關前光");
+    assert!(app.context.settings.light.on, "設定沒改");
+    assert_eq!(app.platform().suspended, 0);
+    run(&mut app, "tap 700 1000\n", root).unwrap();
+    assert!(app.platform().light.on, "一碰就開回來");
+    run(&mut app, "wait 200\nwait 450\n", root).unwrap();
+    assert_eq!(app.platform().suspended, 1, "十分鐘沒操作照樣休眠");
+    assert!(app.platform().light.on, "醒來照設定開燈");
 }

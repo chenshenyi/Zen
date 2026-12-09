@@ -3,6 +3,7 @@
 
 mod actions;
 pub mod context;
+mod idle;
 pub mod platform;
 pub mod screen;
 #[cfg(test)]
@@ -80,6 +81,8 @@ pub struct App<P: Platform> {
     usb_prompt: Option<Prompt>,
     /// 上一次有輸入的時間（自動休眠從這裡算）
     last_input: Seconds,
+    /// 沒操作太久、前光暫時關掉了（設定裡還是開的）
+    dimmed: bool,
 }
 
 /// 要限制間隔的手勢：點擊、長按、滑動、翻頁鍵放開（畫面在放開時翻頁；手寫筆、橡皮擦不限）
@@ -113,6 +116,7 @@ impl<P: Platform> App<P> {
             palm_until: Seconds::NEG_INFINITY,
             usb_prompt: None,
             last_input: Seconds::NEG_INFINITY,
+            dimmed: false,
         };
         app.last_input = app.platform.now();
         app.redraw(Refresh::Full);
@@ -171,6 +175,7 @@ impl<P: Platform> App<P> {
     /// 送進一個原始輸入事件
     pub fn input(&mut self, input: Input) {
         self.last_input = self.platform.now();
+        self.brighten();
         match input {
             Input::Button { button: Button::Power, pressed, time } => {
                 self.power(pressed, time);
@@ -283,29 +288,21 @@ impl<P: Platform> App<P> {
         let now = self.platform.now();
         // 過了整分再多等一點，醒來時時鐘一定已經換了
         let minute = 60.0 - now.rem_euclid(60.0) + MINUTE_MARGIN;
-        let minutes = self.context.settings.sleep_after;
-        let asking = self.stack.last().is_some_and(|screen| screen.closes_on_unplug());
-        let sleep = if minutes > 0 && !asking {
-            f64::from(minutes).mul_add(60.0, self.last_input - now)
-        } else {
-            f64::INFINITY
-        };
+        let idle = self.idle_wait(now);
         // 有還沒寫的改動（翻頁、寫字）時，停手 `PERSIST_AFTER` 秒就醒來寫檔：連續翻頁、寫字時不寫
         let persist = if self.stack.iter().any(|screen| screen.unsaved()) {
             self.last_input + PERSIST_AFTER - now
         } else {
             f64::INFINITY
         };
-        minute.min(sleep).min(persist).max(MIN_WAKE)
+        minute.min(idle).min(persist).max(MIN_WAKE)
     }
 
-    /// 定時呼叫：先寫進還沒寫的改動；沒操作超過設定的時間就休眠（問要不要連線到電腦時不睡）；時鐘或電量變了就重畫狀態列
+    /// 定時呼叫：先寫進還沒寫的改動；沒操作超過設定的時間就關前光、再久就休眠（問要不要連線到電腦時都不做）；
+    /// 時鐘或電量變了就重畫狀態列
     pub fn tick(&mut self) {
         self.persist();
-        let minutes = self.context.settings.sleep_after;
-        let asking = self.stack.last().is_some_and(|screen| screen.closes_on_unplug());
-        if minutes > 0 && !asking && self.platform.now() - self.last_input >= f64::from(minutes) * 60.0 {
-            self.suspend();
+        if self.idle_step() {
             return;
         }
         if self.platform.status() != self.context.status {
@@ -388,6 +385,7 @@ impl<P: Platform> App<P> {
             self.paint(painter);
         }
         self.platform.suspend();
+        self.brighten();
         self.last_input = self.platform.now();
         self.redraw(Refresh::Full);
     }
