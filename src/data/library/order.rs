@@ -20,7 +20,7 @@ fn compare(first: &Value, second: &Value) -> Ordering {
 /// 篩選後依 `sort` 排好的書
 #[must_use]
 pub fn arranged<'a>(library: &'a Library, sort: &Sort, filter: &Filter) -> Vec<&'a Book> {
-    let mut books: Vec<&Book> = library.books.iter().filter(|book| matches(book, filter)).collect();
+    let mut books: Vec<&Book> = library.books.iter().filter(|book| matches(library, book, filter)).collect();
     let opened = |book: &Book| library.progress.get(&book.id).map_or(0, |progress| progress.opened);
     let direction = |ordering: Ordering| if sort.descending { ordering.reverse() } else { ordering };
     books.sort_by(|first, second| match sort.by {
@@ -55,8 +55,16 @@ pub fn values_of(library: &Library, field: &str) -> Vec<(String, usize)> {
 }
 
 /// 這本書符不符合篩選（沒有篩選時都符合）
-fn matches(book: &Book, filter: &Filter) -> bool {
-    filter.matches(|field| book.values(field).iter().map(ToString::to_string).collect())
+/// 不能篩選的欄位（書目改過之後設定裡可能還留著）不算
+fn matches(library: &Library, book: &Book, filter: &Filter) -> bool {
+    filter.matches(|field| {
+        let filterable = library.fields.iter().find(|known| known.name == field).is_none_or(|known| known.filter);
+        if filterable {
+            book.values(field).iter().map(ToString::to_string).collect()
+        } else {
+            filter.chosen(field).to_vec()
+        }
+    })
 }
 
 #[cfg(test)]
@@ -74,7 +82,8 @@ mod tests {
 
     fn library() -> Library {
         let text = |text: &str| Value::Text(text.to_owned());
-        let field = |name: &str, kind| Field { name: name.to_owned(), kind, multiple: true, show: Show::None };
+        let field =
+            |name: &str, kind| Field { name: name.to_owned(), kind, multiple: true, show: Show::None, filter: true };
         let mut library = Library {
             fields: vec![field("書櫃", FieldType::Text), field("集數", FieldType::Number)],
             books: vec![
@@ -120,5 +129,8 @@ mod tests {
         let choices = |field| values_of(&library, field);
         assert_eq!(choices("書櫃"), [("小說".to_owned(), 2), ("講義".to_owned(), 1), ("長篇".to_owned(), 1)]);
         assert_eq!(choices("集數"), [("2".to_owned(), 1), ("10".to_owned(), 1)], "數字照大小");
+        let mut closed = library;
+        closed.fields.iter_mut().filter(|field| field.name == "集數").for_each(|field| field.filter = false);
+        assert_eq!(order(&closed, &Sort::default(), &numbers), ["c", "b", "a"], "不能篩選的欄位留著的條件不算");
     }
 }

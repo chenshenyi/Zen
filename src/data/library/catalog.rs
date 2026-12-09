@@ -46,6 +46,13 @@ pub struct Field {
     pub multiple: bool,
     #[serde(default)]
     pub show: Show,
+    /// 能不能用來篩選（書名、ISBN 這種每本都不同的欄位不列在篩選裡；預設可以）
+    #[serde(default = "yes")]
+    pub filter: bool,
+}
+
+const fn yes() -> bool {
+    true
 }
 
 /// 欄位的一個值

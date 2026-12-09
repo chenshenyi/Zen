@@ -59,7 +59,7 @@ impl FilterPicker {
         self.field.as_ref().map_or_else(
             || {
                 let clear = if self.draft.is_active() { "清除全部條件" } else { "不篩選" };
-                let fields = context.library.fields.iter();
+                let fields = context.library.fields.iter().filter(|field| field.filter);
                 let mut rows = vec![Row::Clear(clear.to_owned())];
                 rows.extend(
                     fields.map(|field| Row::Field(field.name.clone(), self.draft.chosen(&field.name).join("、"))),

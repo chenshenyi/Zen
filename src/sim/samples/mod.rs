@@ -36,7 +36,7 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
 const ADDED: u64 = 1_800_000_000;
 
 fn field(name: &str, multiple: bool, show: Show) -> Field {
-    Field { name: name.to_owned(), kind: FieldType::Text, multiple, show }
+    Field { name: name.to_owned(), kind: FieldType::Text, multiple, show, filter: true }
 }
 
 /// 寫一本書，並在書目加一筆
