@@ -195,10 +195,12 @@ impl Builder {
     }
 }
 
-/// 收合空白：連續空白變一個、行首行尾去掉、中日韓字之間的空白拿掉（原始檔斷行留下的）
+/// 收合空白：連續空白變一個、行首行尾去掉、中日韓字之間的空白拿掉（原始檔斷行留下的）；
+/// 空白以外的控制字元（U+0001、歸位這類）畫不出來，直接拿掉
 fn tidy(raw: &str, preformatted: bool) -> String {
     if preformatted {
-        return raw.replace(LINE_BREAK, "\n").trim_matches('\n').to_owned();
+        let kept = raw.chars().filter(|&character| !character.is_control() || matches!(character, '\n' | '\t'));
+        return kept.collect::<String>().replace(LINE_BREAK, "\n").trim_matches('\n').to_owned();
     }
     let mut output = String::with_capacity(raw.len());
     let mut pending_space = false;
@@ -208,7 +210,7 @@ fn tidy(raw: &str, preformatted: bool) -> String {
             pending_space = false;
         } else if character.is_ascii_whitespace() {
             pending_space = true;
-        } else {
+        } else if !character.is_control() {
             let previous = output.chars().next_back();
             let keep = pending_space
                 && previous.is_some_and(|previous| previous != '\n' && !(is_cjk(previous) && is_cjk(character)));
@@ -272,6 +274,12 @@ mod tests {
         assert_eq!(content.anchors["top"], 0);
         assert_eq!(content.anchors["second"], 14);
         assert_eq!(content.length, 31);
+    }
+
+    #[test]
+    fn control_characters_are_dropped() {
+        let content = parse("<p>天\u{1}色\u{7f}漸\u{85}暗</p><pre>甲\u{1}\r\n\t乙</pre>", "a.xhtml");
+        assert_eq!(texts(&content), [("天色漸暗", 0), ("甲\n\t乙", 5)]);
     }
 
     #[test]
