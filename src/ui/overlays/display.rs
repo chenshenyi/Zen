@@ -104,7 +104,7 @@ impl Row {
     const fn choices(self) -> Option<[&'static str; 2]> {
         match self {
             Self::Direction => Some(["橫排", "直排"]),
-            _ => None,
+            Self::FontSize | Self::LineHeight | Self::ParagraphSpacing | Self::Margin | Self::Refresh => None,
         }
     }
 
@@ -157,7 +157,7 @@ impl DisplayDialog {
         canvas.fill_rect(control.inset(THICK), WHITE);
         let selected = row.position(&context.settings);
         let halves = control.split_left(quotient(control.width(), 2));
-        for (choice, (half, name)) in [halves.0, halves.1].into_iter().zip(choices).enumerate() {
+        for (choice, (half, name)) in <[Rect; 2]>::from(halves).into_iter().zip(choices).enumerate() {
             let chosen = choice == selected;
             if chosen {
                 canvas.fill_rect(half, BLACK);
