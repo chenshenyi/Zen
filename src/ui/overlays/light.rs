@@ -176,9 +176,11 @@ impl Screen for LightDialog {
                     .map_or(close, |light| vec![Command::Act(Action::Light(light)), Command::Redraw(Refresh::Fast)])
             }
             Gesture::Button { button: Button::Backward, pressed: false } => close,
-            Gesture::Swipe { .. } | Gesture::Pen { .. } | Gesture::Button { .. } | Gesture::Orientation(_) => {
-                Vec::new()
-            }
+            Gesture::Swipe { .. }
+            | Gesture::Pen { .. }
+            | Gesture::Button { .. }
+            | Gesture::Orientation(_)
+            | Gesture::Press(_) => Vec::new(),
         }
     }
 

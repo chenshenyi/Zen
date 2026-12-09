@@ -168,7 +168,8 @@ impl Screen for Home {
             | Gesture::Swipe { .. }
             | Gesture::Pen { .. }
             | Gesture::Button { .. }
-            | Gesture::Orientation(_) => Vec::new(),
+            | Gesture::Orientation(_)
+            | Gesture::Press(_) => Vec::new(),
         }
     }
 
@@ -213,6 +214,8 @@ impl Screen for Home {
             | Action::NameJump(_)
             | Action::RenameJump(_)
             | Action::DeleteJump(_)
+            | Action::ShowJumps
+            | Action::EditJump(_)
             | Action::Handwriting => Vec::new(),
         }
     }

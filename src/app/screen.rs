@@ -42,7 +42,9 @@ pub enum Action {
     ShowBookmarks,
     GoToBookmark(usize),
     ShowDisplay,
-    /// 跳轉標記：取名（新增或改名中的那個）、改名第幾個、刪除第幾個
+    /// 跳轉標記：列出全部、選了第幾個（改名或刪除）、取名（新增或改名中的那個）、改名第幾個、刪除第幾個
+    ShowJumps,
+    EditJump(usize),
     NameJump(String),
     RenameJump(usize),
     DeleteJump(usize),

@@ -1,5 +1,5 @@
 //! 從觸控組出手勢：點一下、長按、滑動。只追蹤第一根手指；手寫筆與按鍵原樣往下傳。
-//! 手勢在手指抬起時才判斷，距離以公釐換算成像素（螢幕 300 DPI）。
+//! 手勢在手指抬起時才判斷（只有「按下」在碰到時就送，給要立刻反應的按鈕），距離以公釐換算成像素（螢幕 300 DPI）。
 
 use super::{Button, Input, Phase, Seconds};
 use crate::base::geometry::Point;
@@ -19,11 +19,25 @@ pub enum Direction {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Gesture {
+    /// 手指剛碰到（之後抬起時照樣送點一下、長按或滑動）
+    Press(Point),
     Tap(Point),
     Hold(Point),
-    Swipe { direction: Direction, start: Point, end: Point },
-    Pen { phase: Phase, point: Point, pressure: f32, time: Seconds },
-    Button { button: Button, pressed: bool },
+    Swipe {
+        direction: Direction,
+        start: Point,
+        end: Point,
+    },
+    Pen {
+        phase: Phase,
+        point: Point,
+        pressure: f32,
+        time: Seconds,
+    },
+    Button {
+        button: Button,
+        pressed: bool,
+    },
     Orientation(u8),
 }
 
@@ -58,6 +72,7 @@ impl Recognizer {
             Phase::Down => {
                 if self.contact.is_none() {
                     self.contact = Some(Contact { id, start: point, last: point, since: time });
+                    return Some(Gesture::Press(point));
                 }
                 None
             }
@@ -102,7 +117,8 @@ mod tests {
     #[test]
     fn short_still_touches_are_taps_and_long_ones_are_holds() {
         let mut recognizer = Recognizer::default();
-        assert_eq!(touch(&mut recognizer, Phase::Down, 100, 100, 0.0), None);
+        assert_eq!(touch(&mut recognizer, Phase::Down, 100, 100, 0.0), Some(Gesture::Press(Point::new(100, 100))));
+        assert_eq!(touch(&mut recognizer, Phase::Move, 105, 102, 0.05), None, "移動不送");
         assert_eq!(touch(&mut recognizer, Phase::Up, 110, 105, 0.1), Some(Gesture::Tap(Point::new(100, 100))));
         touch(&mut recognizer, Phase::Down, 100, 100, 1.0);
         assert_eq!(touch(&mut recognizer, Phase::Up, 100, 100, 1.8), Some(Gesture::Hold(Point::new(100, 100))));

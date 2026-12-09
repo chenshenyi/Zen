@@ -121,6 +121,8 @@ pub struct Reader {
     naming: Option<Naming>,
     /// 進度改過、還沒寫檔（`Screen::persist`）
     progress_unsaved: bool,
+    /// 手指一碰到就跳了的標記（第幾個）：這次抬起時的點一下、長按或滑動不再處理
+    pressed_jump: Option<usize>,
 }
 
 /// 打開書庫裡的書
@@ -149,6 +151,7 @@ pub fn open(id: &str, context: &Context) -> Result<Reader, String> {
         marking: None,
         naming: None,
         progress_unsaved: false,
+        pressed_jump: None,
     };
     if let Some(position) = reader.progress.position {
         reader.document.go_to(position, Rect::default(), context);
@@ -344,7 +347,11 @@ impl Screen for Reader {
     }
 
     fn handle(&mut self, gesture: Gesture, context: &mut Context, canvas: &mut Canvas) -> Vec<Command> {
+        if self.after_pressed_jump(gesture) {
+            return Vec::new();
+        }
         match gesture {
+            Gesture::Press(point) => self.press(point, context),
             Gesture::Tap(point) => {
                 if self.chrome {
                     if let Some((_, target)) = self.hits.find(point) {
@@ -354,8 +361,6 @@ impl Screen for Reader {
                         self.chrome = false;
                         return vec![Command::Redraw(Refresh::Partial)];
                     }
-                } else if let Some((_, Target::Jump(index))) = self.hits.find(point) {
-                    return self.jump(index, context);
                 }
                 let third = quotient(self.screen.width(), 3);
                 let leftward = self.leftward(context);
@@ -370,10 +375,6 @@ impl Screen for Reader {
                     vec![Command::Redraw(Refresh::Partial)]
                 }
             }
-            Gesture::Hold(point) => match self.hits.find(point) {
-                Some((rect, Target::Jump(index))) if !self.chrome => self.jump_menu(index, rect),
-                _ => Vec::new(),
-            },
             // 從進度條開始滑：放開的地方就是要跳去的位置
             Gesture::Swipe { start, end, .. }
                 if self.chrome && matches!(self.hits.find(start), Some((_, Target::Progress))) =>
@@ -397,7 +398,7 @@ impl Screen for Reader {
                 self.erasing = pressed;
                 Vec::new()
             }
-            Gesture::Swipe { .. } | Gesture::Button { .. } | Gesture::Orientation(_) => Vec::new(),
+            Gesture::Hold(_) | Gesture::Swipe { .. } | Gesture::Button { .. } | Gesture::Orientation(_) => Vec::new(),
         }
     }
 
@@ -427,6 +428,8 @@ impl Screen for Reader {
             }
             Action::ShowLight => vec![Command::Push(Box::new(LightDialog::default()))],
             Action::ShowDisplay => vec![Command::Push(Box::new(DisplayDialog::new(!self.document.full_bleed())))],
+            Action::ShowJumps => vec![self.jump_list(context)],
+            Action::EditJump(index) => self.jump_edit(index),
             Action::NameJump(name) => self.name_jump(name, context),
             Action::RenameJump(index) => self.rename_jump(index),
             Action::DeleteJump(index) => self.delete_jump(index, context),

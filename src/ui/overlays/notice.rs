@@ -43,7 +43,7 @@ impl Screen for Notice {
             Gesture::Tap(_) | Gesture::Hold(_) | Gesture::Swipe { .. } | Gesture::Button { pressed: false, .. } => {
                 vec![Command::Pop]
             }
-            Gesture::Pen { .. } | Gesture::Button { .. } | Gesture::Orientation(_) => Vec::new(),
+            Gesture::Pen { .. } | Gesture::Button { .. } | Gesture::Orientation(_) | Gesture::Press(_) => Vec::new(),
         }
     }
 

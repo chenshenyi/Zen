@@ -237,9 +237,11 @@ impl Screen for DisplayDialog {
                 if changed { vec![Command::Redraw(Refresh::Partial)] } else { Vec::new() }
             }
             Gesture::Button { button: Button::Backward, pressed: false } => close,
-            Gesture::Swipe { .. } | Gesture::Pen { .. } | Gesture::Button { .. } | Gesture::Orientation(_) => {
-                Vec::new()
-            }
+            Gesture::Swipe { .. }
+            | Gesture::Pen { .. }
+            | Gesture::Button { .. }
+            | Gesture::Orientation(_)
+            | Gesture::Press(_) => Vec::new(),
         }
     }
 

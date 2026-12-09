@@ -1,6 +1,7 @@
 //! App：畫面堆疊、手勢分派、重畫與送到螢幕。
 //! 每次重畫都畫整個畫面，再跟螢幕上的內容比對，只送有變的矩形，電子紙更新得快、閃得少。
 
+mod actions;
 pub mod context;
 pub mod platform;
 pub mod screen;
@@ -86,7 +87,7 @@ const fn throttled(gesture: &Gesture) -> bool {
     match *gesture {
         Gesture::Tap(_) | Gesture::Hold(_) | Gesture::Swipe { .. } => true,
         Gesture::Button { button: Button::Forward | Button::Backward, pressed } => !pressed,
-        Gesture::Button { .. } | Gesture::Pen { .. } | Gesture::Orientation(_) => false,
+        Gesture::Button { .. } | Gesture::Pen { .. } | Gesture::Orientation(_) | Gesture::Press(_) => false,
     }
 }
 
@@ -199,6 +200,10 @@ impl<P: Platform> App<P> {
         }
         let time = input.time();
         let Some(gesture) = self.recognizer.feed(input) else { return };
+        // 「按下」不算進點擊的間隔（不然緊接著的點一下會被擋掉），但畫面還沒畫完前的不理
+        if matches!(gesture, Gesture::Press(_)) && time.is_some_and(|time| time < self.ready_at) {
+            return;
+        }
         if let Some(time) = time.filter(|_time| throttled(&gesture)) {
             if time < self.ready_at || self.last_tap.is_some_and(|last| time - last < TAP_INTERVAL) {
                 return;
@@ -354,60 +359,6 @@ impl<P: Platform> App<P> {
         }
         if let Some(mode) = refresh {
             self.redraw(mode);
-        }
-    }
-
-    /// App 自己處理的動作；回傳要怎麼重畫，不是全域動作時回傳 None
-    fn global(&mut self, action: &Action) -> Option<Refresh> {
-        match *action {
-            Action::Rotate | Action::Flip => {
-                let settings = &mut self.context.settings;
-                let turn = if *action == Action::Flip { 2 } else { 1 };
-                settings.rotation = (settings.rotation + turn) % 4;
-                self.platform.rotate(settings.rotation);
-                self.context.save_settings();
-                Some(Refresh::Full)
-            }
-            Action::Light(light) => {
-                self.context.settings.light = light;
-                self.platform.set_light(light);
-                Some(Refresh::Fast)
-            }
-            Action::SaveSettings => {
-                self.context.save_settings();
-                Some(Refresh::Partial)
-            }
-            Action::Exit => {
-                self.finish(Outcome::Exit);
-                Some(Refresh::Partial)
-            }
-            Action::Reboot => {
-                self.finish(Outcome::Reboot);
-                Some(Refresh::Partial)
-            }
-            Action::ShareUsb => {
-                self.finish(Outcome::ShareUsb);
-                Some(Refresh::Partial)
-            }
-            Action::Handwriting => {
-                self.context.handwriting = true;
-                self.platform.set_handwriting(true);
-                Some(Refresh::Partial)
-            }
-            Action::Sort(_)
-            | Action::ShowFilter
-            | Action::Filter(_)
-            | Action::ShowLight
-            | Action::RescanLibrary
-            | Action::Open(_)
-            | Action::ShowContents
-            | Action::GoToEntry(_)
-            | Action::ShowBookmarks
-            | Action::GoToBookmark(_)
-            | Action::ShowDisplay
-            | Action::NameJump(_)
-            | Action::RenameJump(_)
-            | Action::DeleteJump(_) => None,
         }
     }
 

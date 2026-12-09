@@ -2,17 +2,19 @@
 //!
 //! 新增：分頁列的「跳轉」進入標記模式，記下目前這頁（標記放的地方）；用進度條、翻頁鍵或點左右翻到
 //! 要跳去的地方，按「確認標記」選名稱（預設是頁數，或反覆、D.S. 這類常用的），存好後回到原本那頁。
-//! 長按頁尾的標記可以改名或刪除。標記存在閱讀進度裡（`Progress::jumps`）。
+//! 頁尾的標記手指一碰到就跳（不等抬起）。改名、刪除在書籤清單上方的「跳轉標記」鍵打開的清單裡。
+//! 標記存在閱讀進度裡（`Progress::jumps`）。
 
 use std::iter;
 
 use super::{Reader, Target};
 use crate::app::{Action, Command, Context, Refresh};
-use crate::base::geometry::Rect;
+use crate::base::geometry::{Point, Rect};
 use crate::base::numeric::{quotient, round};
 use crate::data::library::{Jump, Position};
+use crate::input::gesture::Gesture;
 use crate::render::graphics::Canvas;
-use crate::ui::overlays::menu::{Menu, MenuItem};
+use crate::render::icons::Icon;
 use crate::ui::overlays::notice::Notice;
 use crate::ui::reader::contents::Contents;
 use crate::ui::theme::{BLACK, PADDING, SMALL_SIZE, THICK, WHITE};
@@ -128,14 +130,56 @@ impl Reader {
         vec![Command::Redraw(Refresh::Partial)]
     }
 
-    /// 長按頁尾的標記：改名或刪除
-    pub(super) fn jump_menu(&self, index: usize, rect: Rect) -> Vec<Command> {
+    /// 手指碰到頁尾的標記（讀譜時趕時間）：一碰到就跳，不等抬起
+    pub(super) fn press(&mut self, point: Point, context: &mut Context) -> Vec<Command> {
+        match self.hits.find(point) {
+            Some((_, Target::Jump(index))) if !self.chrome => {
+                self.pressed_jump = Some(index);
+                self.jump(index, context)
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// 碰到標記就跳了：這次抬起時的點一下、長按或滑動略過（回傳 true）
+    pub(super) const fn after_pressed_jump(&mut self, gesture: Gesture) -> bool {
+        let lifted = matches!(gesture, Gesture::Tap(_) | Gesture::Hold(_) | Gesture::Swipe { .. });
+        let skip = lifted && self.pressed_jump.is_some();
+        if lifted {
+            self.pressed_jump = None;
+        }
+        skip
+    }
+
+    /// 所有標記的清單（從書籤清單上方的鍵打開）：寫名稱、放在哪、跳到哪；點一項改名或刪除
+    pub(super) fn jump_list(&mut self, context: &Context) -> Command {
+        let here = self.jumps_here(context);
+        let choices = (0..self.progress.jumps.len())
+            .filter_map(|index| {
+                let jump = self.progress.jumps.get(index)?.clone();
+                let text = format!(
+                    "{}：{} → {}",
+                    jump.name,
+                    self.document.describe(jump.from),
+                    self.document.describe(jump.to)
+                );
+                Some((text, Action::EditJump(index)))
+            })
+            .collect();
+        let list = Contents::choices("跳轉標記", choices, here.first().copied())
+            .with_empty("還沒有跳轉標記：分頁列的「跳轉」可以新增")
+            .with_buttons(vec![(Icon::Bookmark, Action::ShowBookmarks)]);
+        Command::Push(Box::new(list))
+    }
+
+    /// 選了清單裡的一個標記：改名或刪除
+    pub(super) fn jump_edit(&self, index: usize) -> Vec<Command> {
         let Some(jump) = self.progress.jumps.get(index) else { return Vec::new() };
-        let items = vec![
-            MenuItem::new("改名", None, Action::RenameJump(index)),
-            MenuItem::new(&format!("刪除「{}」", jump.name), None, Action::DeleteJump(index)),
+        let choices = vec![
+            ("改名".to_owned(), Action::RenameJump(index)),
+            (format!("刪除「{}」", jump.name), Action::DeleteJump(index)),
         ];
-        vec![Command::Push(Box::new(Menu::new(items, rect)))]
+        vec![Command::Push(Box::new(Contents::choices(&jump.name, choices, None)))]
     }
 
     /// 目前這頁的標記（依加入的順序）

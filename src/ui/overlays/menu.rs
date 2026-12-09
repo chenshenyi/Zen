@@ -106,9 +106,11 @@ impl Screen for Menu {
                     .map_or_else(|| vec![Command::Pop], |item| vec![Command::Pop, Command::Act(item.action.clone())])
             }
             Gesture::Button { button: Button::Backward, pressed: false } => vec![Command::Pop],
-            Gesture::Swipe { .. } | Gesture::Pen { .. } | Gesture::Button { .. } | Gesture::Orientation(_) => {
-                Vec::new()
-            }
+            Gesture::Swipe { .. }
+            | Gesture::Pen { .. }
+            | Gesture::Button { .. }
+            | Gesture::Orientation(_)
+            | Gesture::Press(_) => Vec::new(),
         }
     }
 

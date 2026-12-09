@@ -59,7 +59,7 @@ fn jumps(app: &App<Simulator>) -> Vec<Jump> {
     app.context().library.progress.values().next().map_or_else(Vec::new, |progress| progress.jumps.clone())
 }
 
-/// 讀譜：在第 5 頁放一個跳回第 2 頁的標記，點頁尾的標記跳過去，長按刪掉
+/// 讀譜：在第 5 頁放一個跳回第 2 頁的標記，一碰到頁尾的標記就跳過去；在書籤清單上方的跳轉標記清單改名、刪掉
 #[test]
 fn a_jump_mark_is_placed_on_one_page_and_jumps_to_another() {
     let temporary = tempfile::tempdir().unwrap();
@@ -89,13 +89,13 @@ fn a_jump_mark_is_placed_on_one_page_and_jumps_to_another() {
     assert_eq!(page(&app), Some(Position::Page { page: 1 }));
     run(&mut app, "tap 140 1878\n", root).unwrap();
     assert_eq!(page(&app), Some(Position::Page { page: 0 }), "第 2 頁沒有標記：點左下照常往前翻");
-    // 回到第 5 頁，長按標記、選「刪除」
+    // 回到第 5 頁；長按標記也是一碰到就跳（沒有長按選單）
     run(&mut app, "tap 720 900\ntap 1076 1722\ntap 720 900\nhold 140 1878\n", root).unwrap();
-    assert_eq!(page(&app), Some(Position::Page { page: 4 }));
-    // 選單在標記上方：改名、刪除
-    run(&mut app, "tap 150 1660\ntap 700 310\n", root).unwrap();
+    assert_eq!(page(&app), Some(Position::Page { page: 1 }));
+    // 分頁列「書籤」→ 上方列的跳轉標記鍵（目錄鍵左邊）→ 第一個標記 → 改名 → 「反覆」
+    run(&mut app, "tap 720 900\ntap 360 1854\ntap 1242 66\ntap 700 190\ntap 700 190\ntap 700 310\n", root).unwrap();
     assert_eq!(jumps(&app)[0].name, "反覆", "改名");
-    run(&mut app, "hold 140 1878\ntap 150 1780\n", root).unwrap();
+    run(&mut app, "tap 360 1854\ntap 1242 66\ntap 700 190\ntap 700 310\n", root).unwrap();
     assert!(jumps(&app).is_empty(), "刪掉");
 }
 

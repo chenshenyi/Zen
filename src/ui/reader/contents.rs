@@ -167,7 +167,8 @@ impl Screen for Contents {
             | Gesture::Swipe { .. }
             | Gesture::Pen { .. }
             | Gesture::Button { .. }
-            | Gesture::Orientation(_) => Vec::new(),
+            | Gesture::Orientation(_)
+            | Gesture::Press(_) => Vec::new(),
         }
     }
 }
