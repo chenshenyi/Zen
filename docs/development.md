@@ -59,7 +59,7 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 - 記錄檔 `/mnt/onboard/.local/state/zen/zen.log`（上一次的改名成 `zen.log.old`）每寫一行就 `fsync`（強制關機時沒寫回的檔案在 FAT 上會變成別的檔案的舊資料）。
   內容供實機除錯：選到的輸入裝置與觸控範圍、開頭 20 筆觸控事件與第一次出現筆之後的 80 筆原始事件、手寫模式與在線上的核心、
   電源裝置與 USB 線、連線到電腦的每一步、每次休眠與醒來的原因、計時（見文末），以及 `zen.sh` 記下的殘留程式與 CPU 狀態。
-- 還沒在實機確認的：時鐘的時區、轉向後翻頁鍵的方向、連線到電腦。
+- 還沒在實機確認的行為在 [hardware.md](hardware.md) 標明「還沒在實機確認」。
 
 ## 程式結構
 
