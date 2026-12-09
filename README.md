@@ -46,13 +46,13 @@ Zen 從 [NickelMenu](https://pgaskin.net/NickelMenu/) 啟動。一般用 [Zen Ma
 - 書放在 Kobo 的 `.local/share/zen/books/`，書目（各書的欄位）是同一層的 `library.json`；平常用 Zen Management 匯入與編輯。
   直接把 EPUB、PDF 複製進 `books/` 也可以，沒有書目的書用檔名顯示。
 - 螢幕保護圖放在 `.local/share/zen/screensaver/`（PNG、JPEG），平常用 Zen Management 的「螢幕保護」頁加入與移除；每次休眠挑一張。
-- 沒操作 10 分鐘自動休眠；也可以設定沒操作幾分鐘先關前光（預設不關，一碰就開回來）。兩個都在 Zen Management 的「設定」頁改，0 是不做；筆的粗細等其他設定在 `.config/zen/settings.toml`（格式見 `docs/formats.md`）。
+- 沒操作 10 分鐘自動休眠；也可以設定沒操作幾分鐘先關前光（預設不關，一碰就開回來）。兩個都在 Zen Management 的「設定」頁改，0 是不做；筆的粗細等其他設定在 `.config/zen/settings.toml`（格式見 [docs/formats.md](docs/formats.md)）。
+- 有問題時看 `.local/state/zen/zen.log`（上一次執行的在 `zen.log.old`）。
 
 ## 已知限制
 
 - 只支援 Kobo Sage。需要 NickelMenu；底下按鈕的名字與圖示用的是 NickelMenu 的實驗性設定，NickelMenu 改版後可能變回原本的樣子（功能不受影響）。
 - 點「Zen」按鈕會先跳出只有一項的選單，要再點一次（NickelMenu 的按鈕一律先開選單）。
-- 有問題時看 `.local/state/zen/zen.log`（上一次執行的在 `zen.log.old`）。
 - 在 Zen 裡連線到電腦還沒在實機確認；失敗時 Zen 會顯示原因，記錄檔有細節，可以先離開 Zen 再用 Kobo 原本的方式連線。
 - 時鐘用系統時區，還沒確認是否等於 Kobo 裡設定的時區；轉向後翻頁鍵的方向是照觸控的座標轉換推算的，還沒在實機確認。
 - EPUB 只支援常見的 XHTML 與少量樣式（標題、段落、圖片、分隔線）；不支援 DRM 的書。
