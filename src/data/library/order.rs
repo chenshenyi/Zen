@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use super::{Book, FieldType, Library, Value};
-use crate::data::settings::{Filter, Sort, SortBy};
+use crate::data::settings::{Filter, Sort, SortBy, UNSET};
 
 /// 比較兩個值：數字照大小，文字照字碼，數字排在文字前面
 fn compare(first: &Value, second: &Value) -> Ordering {
@@ -38,7 +38,7 @@ pub fn arranged<'a>(library: &'a Library, sort: &Sort, filter: &Filter) -> Vec<&
     books
 }
 
-/// 某個欄位出現過的值與各有幾本，依值排序（篩選的選項）
+/// 某個欄位出現過的值與各有幾本，依值排序（篩選的選項）；有書沒有值時最前面是 `UNSET` 與本數
 #[must_use]
 pub fn values_of(library: &Library, field: &str) -> Vec<(String, usize)> {
     let number = library.fields.iter().any(|known| known.name == field && known.kind == FieldType::Number);
@@ -51,7 +51,9 @@ pub fn values_of(library: &Library, field: &str) -> Vec<(String, usize)> {
     if number {
         values.sort_by(|first, second| compare(&first.0, &second.0));
     }
-    values.into_iter().map(|(_, text, count)| (text, count)).collect()
+    let missing = library.books.iter().filter(|book| book.values(field).is_empty()).count();
+    let unset = (missing > 0).then(|| (UNSET.to_owned(), missing));
+    unset.into_iter().chain(values.into_iter().map(|(_, text, count)| (text, count))).collect()
 }
 
 /// 這本書符不符合篩選（沒有篩選時都符合）
@@ -82,10 +84,9 @@ mod tests {
 
     fn library() -> Library {
         let text = |text: &str| Value::Text(text.to_owned());
-        let field =
-            |name: &str, kind| Field { name: name.to_owned(), kind, multiple: true, show: Show::None, filter: true };
+        let field = |name: &str, kind| Field { name: name.to_owned(), kind, show: Show::None, filter: true };
         let mut library = Library {
-            fields: vec![field("書櫃", FieldType::Text), field("集數", FieldType::Number)],
+            fields: vec![field("書櫃", FieldType::Tag), field("集數", FieldType::Number)],
             books: vec![
                 book("a", 1, &[("書櫃", text("小說")), ("集數", Value::Number(10.0))]),
                 book("b", 3, &[("書櫃", text("小說")), ("書櫃", text("長篇")), ("集數", Value::Number(2.0))]),
@@ -128,7 +129,17 @@ mod tests {
         assert_eq!(order(&library, &Sort::default(), &either), ["b"], "不同欄位：還要集數是 2");
         let choices = |field| values_of(&library, field);
         assert_eq!(choices("書櫃"), [("小說".to_owned(), 2), ("講義".to_owned(), 1), ("長篇".to_owned(), 1)]);
-        assert_eq!(choices("集數"), [("2".to_owned(), 1), ("10".to_owned(), 1)], "數字照大小");
+        assert_eq!(
+            choices("集數"),
+            [(UNSET.to_owned(), 1), ("2".to_owned(), 1), ("10".to_owned(), 1)],
+            "沒有值的在最前面，數字照大小"
+        );
+        let mut unset = Filter::one("集數", UNSET);
+        assert_eq!(order(&library, &Sort::default(), &unset), ["c"], "沒有集數的書");
+        unset.toggle("集數", "10");
+        assert_eq!(order(&library, &Sort::default(), &unset), ["c", "a"], "沒有集數或集數是 10");
+        unset.toggle("書櫃", "小說");
+        assert_eq!(order(&library, &Sort::default(), &unset), ["a"], "還要在小說書櫃");
         let mut closed = library;
         closed.fields.iter_mut().filter(|field| field.name == "集數").for_each(|field| field.filter = false);
         assert_eq!(order(&closed, &Sort::default(), &numbers), ["c", "b", "a"], "不能篩選的欄位留著的條件不算");
