@@ -32,7 +32,6 @@ pub enum Action {
     ShowLight,
     Light(Light),
     SaveSettings,
-    RescanLibrary,
     /// 打開書（識別碼）
     Open(String),
     /// 閱讀中：打開目錄、跳到目錄第幾項、打開顯示調整

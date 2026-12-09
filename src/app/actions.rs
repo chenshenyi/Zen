@@ -45,7 +45,6 @@ impl<P: Platform> App<P> {
             | Action::ShowFilter
             | Action::Filter(_)
             | Action::ShowLight
-            | Action::RescanLibrary
             | Action::Open(_)
             | Action::ShowContents
             | Action::GoToEntry(_)

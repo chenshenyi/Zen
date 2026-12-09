@@ -50,11 +50,6 @@ impl Context {
             warn(&format!("存不了設定：{error}"));
         }
     }
-
-    /// 重新找書、重讀書目
-    pub fn rescan(&mut self) {
-        self.library = Library::load(&self.paths);
-    }
 }
 
 #[cfg(test)]

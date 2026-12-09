@@ -440,7 +440,6 @@ impl Screen for Reader {
             | Action::Flip
             | Action::Light(_)
             | Action::SaveSettings
-            | Action::RescanLibrary
             | Action::Open(_)
             | Action::Exit
             | Action::Reboot

@@ -79,7 +79,6 @@ impl Home {
                     MenuItem::new("前光", Some(Icon::Light), Action::ShowLight),
                     MenuItem::new("旋轉螢幕", Some(Icon::Rotate), Action::Rotate),
                     MenuItem::new("翻轉螢幕", Some(Icon::Flip), Action::Flip),
-                    MenuItem::new("重新找書", Some(Icon::Book), Action::RescanLibrary),
                     MenuItem::new("連線到電腦", Some(Icon::Usb), Action::ShareUsb),
                     MenuItem::new("重新開機", Some(Icon::Power), Action::Reboot),
                     MenuItem::new("離開 Zen", Some(Icon::Exit), Action::Exit),
@@ -135,7 +134,7 @@ impl Screen for Home {
                 if filtered {
                     "點上方的篩選換一個條件"
                 } else {
-                    "用 Zen Management 匯入書，再從選單「重新找書」"
+                    "用 Zen 管理匯入書（接上電腦時加的書，拔線後 Zen 重開就會出現）"
                 },
                 detail,
                 (SMALL_SIZE, GRAY, Align::Center),
@@ -191,10 +190,6 @@ impl Screen for Home {
                 vec![Command::Push(Box::new(filter::FilterPicker::new(context.settings.filter.clone())))]
             }
             Action::ShowLight => vec![Command::Push(Box::new(LightDialog::default()))],
-            Action::RescanLibrary => {
-                context.rescan();
-                vec![Command::Redraw(Refresh::Partial)]
-            }
             Action::Open(id) => match reader::open(&id, context) {
                 Ok(reader) => vec![Command::Push(Box::new(reader))],
                 Err(error) => vec![Command::Push(Box::new(Notice::new("打不開這本書", &error)))],
