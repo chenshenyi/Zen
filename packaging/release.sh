@@ -26,6 +26,6 @@ packaging/build.sh
 archive=target/zen-dist.tar.gz
 # 不帶 macOS 的延伸屬性（._ 檔），裝到 Kobo 上的就只有發佈檔本身
 COPYFILE_DISABLE=1 tar -czf "$archive" -C target/zen-dist zen nm
-gh release create "$tag" "$archive" --target "$(git rev-parse HEAD)" --title "Zen $version" \
-    --notes "Kobo Sage 用的 Zen $version（$(cat target/zen-dist/zen/VERSION)）。用 Zen Management 的「安裝 Zen」安裝：它會下載這個 release 的 zen-dist.tar.gz。"
+gh release create "$tag" "$archive" --target "$(git rev-parse HEAD)" --title "Zen ${version}" \
+    --notes "Kobo Sage 用的 Zen ${version}（$(cat target/zen-dist/zen/VERSION)）。用 Zen Management 的「安裝 Zen」安裝：它會下載這個 release 的 zen-dist.tar.gz。"
 echo "release：已發佈 $tag"
