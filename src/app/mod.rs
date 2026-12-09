@@ -325,9 +325,10 @@ impl<P: Platform> App<P> {
     /// App 自己處理的動作；回傳要怎麼重畫，不是全域動作時回傳 None
     fn global(&mut self, action: &Action) -> Option<Refresh> {
         match *action {
-            Action::Rotate => {
+            Action::Rotate | Action::Flip => {
                 let settings = &mut self.context.settings;
-                settings.rotation = (settings.rotation + 1) % 4;
+                let turn = if *action == Action::Flip { 2 } else { 1 };
+                settings.rotation = (settings.rotation + turn) % 4;
                 self.platform.rotate(settings.rotation);
                 self.context.save_settings();
                 Some(Refresh::Full)

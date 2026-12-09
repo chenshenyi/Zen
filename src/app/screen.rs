@@ -27,8 +27,9 @@ pub enum Action {
     ShowFilter,
     PickFilterField(String),
     Filter(Filter),
-    /// 順時針轉 90 度
+    /// 順時針轉 90 度；轉 180 度（上下顛倒）
     Rotate,
+    Flip,
     ShowLight,
     Light(Light),
     SaveSettings,

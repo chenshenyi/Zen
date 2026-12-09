@@ -98,3 +98,19 @@ fn a_jump_mark_is_placed_on_one_page_and_jumps_to_another() {
     run(&mut app, "hold 140 1878\ntap 150 1780\n", root).unwrap();
     assert!(jumps(&app).is_empty(), "刪掉");
 }
+
+/// 設定的分頁列：不認得的、重複的略過；「翻轉」轉 180 度
+#[test]
+fn the_tab_bar_follows_the_settings_and_flip_turns_upside_down() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let config = Paths::under(root).config;
+    fs::create_dir_all(&config).unwrap();
+    fs::write(config.join("settings.toml"), "tabs = [\"flip\", \"不認得\", \"jumps\", \"flip\"]\n").unwrap();
+    let mut app = reading(root);
+    // 兩個按鈕，各 720 寬：翻轉、跳轉
+    run(&mut app, "tap 360 1854\n", root).unwrap();
+    assert_eq!(app.context().settings.rotation, 2, "翻轉");
+    run(&mut app, "tap 360 1854\n", root).unwrap();
+    assert_eq!(app.context().settings.rotation, 0, "再翻一次轉回來");
+}

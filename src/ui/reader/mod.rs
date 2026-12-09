@@ -22,6 +22,7 @@ use crate::base::geometry::{Point, Rect};
 use crate::base::log::warn;
 use crate::base::numeric::{quotient, round};
 use crate::data::library::{Book, Kind, Position, Progress};
+use crate::data::settings::{DEFAULT_TABS, MAX_TABS};
 use crate::document::epub::Epub;
 use crate::document::pdf::PdfFile;
 use crate::input::Button;
@@ -56,12 +57,42 @@ enum Target {
     Display,
     Light,
     Rotate,
+    Flip,
     /// 進入標記模式；標記模式的分頁列：確認、取消
     Jumps,
     ConfirmMark,
     CancelMark,
     /// 頁尾的跳轉標記（第幾個）
     Jump(usize),
+}
+
+/// 分頁列的一個按鈕
+type Tab = (Icon, &'static str, Target);
+
+const fn tab(name: &str) -> Option<Tab> {
+    Some(match name.as_bytes() {
+        b"contents" => (Icon::Contents, "目錄", Target::Contents),
+        b"display" => (Icon::TextSize, "顯示調整", Target::Display),
+        b"light" => (Icon::Light, "燈光調整", Target::Light),
+        b"rotate" => (Icon::Rotate, "旋轉", Target::Rotate),
+        b"flip" => (Icon::Flip, "翻轉", Target::Flip),
+        b"jumps" => (Icon::Jump, "跳轉", Target::Jumps),
+        _ => return None,
+    })
+}
+
+/// 設定裡的分頁列（`tabs`）：不認得的與重複的略過、最多 `MAX_TABS` 個；一個都沒有時用預設
+fn configured_tabs(names: &[String]) -> Vec<Tab> {
+    let mut tabs: Vec<Tab> = Vec::new();
+    for found in names.iter().filter_map(|name| tab(name.trim())) {
+        if tabs.len() < MAX_TABS && !tabs.iter().any(|(_, _, target)| *target == found.2) {
+            tabs.push(found);
+        }
+    }
+    if tabs.is_empty() {
+        return DEFAULT_TABS.iter().filter_map(|name| tab(name)).collect();
+    }
+    tabs
 }
 
 #[derive(Debug)]
@@ -209,6 +240,7 @@ impl Reader {
                 vec![Command::Act(Action::ShowLight)]
             }
             Target::Rotate => vec![Command::Act(Action::Rotate)],
+            Target::Flip => vec![Command::Act(Action::Flip)],
             Target::Jumps => self.start_marking(),
             Target::ConfirmMark => self.confirm_mark(),
             Target::CancelMark => self.cancel_marking(context),
@@ -274,13 +306,7 @@ impl Screen for Reader {
             let tabs_list: &[(Icon, &str, Target)] = if marking {
                 &[(Icon::Close, "取消", Target::CancelMark), (Icon::Jump, "確認標記", Target::ConfirmMark)]
             } else {
-                &[
-                    (Icon::Contents, "目錄", Target::Contents),
-                    (Icon::TextSize, "顯示調整", Target::Display),
-                    (Icon::Light, "燈光調整", Target::Light),
-                    (Icon::Rotate, "旋轉", Target::Rotate),
-                    (Icon::Jump, "跳轉", Target::Jumps),
-                ]
+                &configured_tabs(&context.settings.tabs)
             };
             tab_bar(canvas, context, tabs, tabs_list, &mut self.hits);
         }
@@ -373,6 +399,7 @@ impl Screen for Reader {
             | Action::PickFilterField(_)
             | Action::Filter(_)
             | Action::Rotate
+            | Action::Flip
             | Action::Light(_)
             | Action::SaveSettings
             | Action::RescanLibrary

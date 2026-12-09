@@ -81,6 +81,7 @@ Zen 寫檔一律經 `base::storage::write_atomically`：同一個資料夾寫暫
 | `pen-width` | `4.0` | 手寫筆的粗細（像素） |
 | `full-refresh-every` | `8` | 翻幾頁做一次全畫面重刷（0 不做）；顯示調整提供 0、4、8、12、20 |
 | `rotation` | `0` | 螢幕方向：0 直式，1～3 順時針轉 90 度的倍數 |
+| `tabs` | `["contents", "display", "light", "rotate", "jumps"]` | 閱讀時下方分頁列的按鈕，由左到右，最多 6 個：`contents` 目錄、`display` 顯示調整、`light` 燈光調整、`rotate` 旋轉（順時針 90 度）、`flip` 翻轉（180 度）、`jumps` 跳轉。不認得的與重複的略過，一個都沒有時用預設 |
 | `sleep-after` | `10` | 多久沒操作（觸控、筆、按鍵）自動休眠，分鐘；0 不自動休眠。問要不要連線到電腦時不睡 |
 | `[light]` `on`、`brightness`、`warmth` | `true`、`30`、`3` | 前光：亮度 0～100、色溫 0～10（0 最冷） |
 | `[sort]` `by` | `"recent"` | 書庫排序：`recent`（最近閱讀）、`added`（加入時間）、`file`（檔名）、`field`（自訂欄位） |

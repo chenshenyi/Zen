@@ -78,6 +78,7 @@ impl Home {
                 let items = vec![
                     MenuItem::new("前光", Some(Icon::Light), Action::ShowLight),
                     MenuItem::new("旋轉螢幕", Some(Icon::Rotate), Action::Rotate),
+                    MenuItem::new("翻轉螢幕", Some(Icon::Flip), Action::Flip),
                     MenuItem::new("重新找書", Some(Icon::Book), Action::RescanLibrary),
                     MenuItem::new("連線到電腦", Some(Icon::Usb), Action::ShareUsb),
                     MenuItem::new("重新開機", Some(Icon::Power), Action::Reboot),
@@ -198,6 +199,7 @@ impl Screen for Home {
                 Err(error) => vec![Command::Push(Box::new(Notice::new("打不開這本書", &error)))],
             },
             Action::Rotate
+            | Action::Flip
             | Action::Light(_)
             | Action::SaveSettings
             | Action::Exit
