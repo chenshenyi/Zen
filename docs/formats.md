@@ -40,12 +40,12 @@ Zen 寫的設定、進度、筆跡與 `scan.json` 都經 `base::storage::write_a
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "fields": [
-    {"name": "書名", "type": "text", "multiple": false, "show": "title"},
-    {"name": "作者", "type": "text", "multiple": true, "show": "detail"},
-    {"name": "書櫃", "type": "text", "multiple": true, "show": "none"},
-    {"name": "集數", "type": "number", "multiple": false, "show": "detail"}
+    {"name": "書名", "type": "text", "show": "title", "filter": false},
+    {"name": "作者", "type": "tag", "show": "detail"},
+    {"name": "書櫃", "type": "tag", "show": "none"},
+    {"name": "集數", "type": "number", "show": "detail"}
   ],
   "books": [
     {"id": "0123456789abcdef", "file": "小說/某本書.epub", "added": 1800000000,
@@ -54,20 +54,30 @@ Zen 寫的設定、進度、筆跡與 `scan.json` 都經 `base::storage::write_a
 }
 ```
 
-- `version`：格式版本，目前是 1。比 Zen 認得的新、或整份格式錯誤時，Zen 當作沒有書目（只用檔名列書）並在記錄檔警告。
+- `version`：格式版本，目前是 2；第 1 版也讀得懂（下面的對照）。比 Zen 認得的新（> 2）、或整份格式錯誤時，Zen 當作沒有書目（只用檔名列書）並在記錄檔警告。
 - `fields`：欄位依這個順序顯示。沒有內建欄位，書名、作者、書櫃都是使用者自己定義的欄位。
   - `name`：欄位名稱，不重複。
-  - `type`：`text`（預設）或 `number`。數字欄位排序照大小，值寫成 JSON 數字。
-  - `multiple`：能不能有好幾個值（預設 `false`）。單一值的欄位最多一個值。
+  - `type`：`text`（單一文字，預設）、`number`（單一數字，排序照大小，值寫成 JSON 數字）、`tag`（標籤：可以有好幾個文字值）。
+    `text`、`number` 最多一個值。
   - `show`：書庫一列怎麼顯示。`title` 當書名（大字，有好幾個時用第一個有值的），`detail` 是書名下面的小字
     （依欄位順序以「　·　」分隔，最後加格式 `EPUB`／`PDF`），`none`（預設）不顯示，但仍可排序、篩選。
     一個欄位有多個值時以「、」接起來。
-  - `filter`：能不能用來篩選（預設 `true`）。`false` 的欄位（書名、ISBN 這種每本都不同的）不列在篩選裡，設定裡留著的條件也不算；仍可排序、顯示。
+  - `filter`：能不能用來篩選（預設 `true`，三種型別都可以開或關）。`false` 的欄位（書名、ISBN 這種每本都不同的）不列在篩選裡，設定裡留著的條件也不算；仍可排序、顯示。
 - `books`：每本書一筆。
   - `id`：識別碼（上一節）。Zen 先用識別碼對到書檔，對不到再用 `file`。
   - `file`：相對於 `books/`、以「/」分隔的路徑。
   - `added`：加入書庫的時間（Unix 秒），「加入時間」排序用；沒寫時是 0。
   - `values`：欄位名稱對到值的陣列（單一值的欄位也是陣列）。沒有值的欄位不寫。
+- 第 1 版的欄位沒有 `tag`，用 `multiple`（預設 `false`）表示能不能有好幾個值。讀進來時這樣對應（`filter`、`show` 原樣）：
+
+  | 第 1 版 | 第 2 版 |
+  |---|---|
+  | `text` + `multiple: false` | `text` |
+  | `text` + `multiple: true` | `tag` |
+  | `number` + `multiple: false` | `number` |
+  | `number` + `multiple: true` | `tag`（每個數字值照 Zen 顯示的寫法變成文字，例如 `3`、`2.5`） |
+
+  Zen 不寫書目；Zen Management 一律寫第 2 版。
 - `books/` 裡有、書目裡沒有的書照樣列出：書名用檔名（去掉資料夾與副檔名），加入時間用檔案的修改時間。
   書目裡有、`books/` 裡找不到的書不列。
 
@@ -93,7 +103,7 @@ Zen 存檔時整份重新產生（註解與不認得的鍵不會留下）。
 | `[sort]` `by` | `"recent"` | 書庫排序：`recent`（最近閱讀）、`added`（加入時間）、`file`（檔名）、`field`（自訂欄位） |
 | `[sort]` `field` | `""` | `by = "field"` 時的欄位名稱 |
 | `[sort]` `descending` | `false` | 反過來排；沒有值的書不論正反都在最後 |
-| `[filter]` `"欄位" = ["值", …]` | 空 | 只列出符合的書：同一個欄位列的值符合任一個就算（OR），列出的每個欄位都要符合（AND）；數字照 Zen 顯示的寫法比對。沒有欄位時不篩選。舊版的 `field = "欄位"`、`value = "值"` 也讀得懂（存回時改成新格式） |
+| `[filter]` `"欄位" = ["值", …]` | 空 | 只列出符合的書：同一個欄位列的值符合任一個就算（OR），列出的每個欄位都要符合（AND）；數字照 Zen 顯示的寫法比對。空字串 `""` 是「未設定」：這個欄位沒有值的書（例如 `"系列" = ["", "長篇"]` 是沒有系列或系列是「長篇」）；篩選畫面在每個欄位的選項最前面列「（未設定）」附本數，沒有書缺值時不列。沒有欄位時不篩選。舊版的 `field = "欄位"`、`value = "值"` 也讀得懂（存回時改成新格式） |
 
 舊版的 `sort = "recent"`（字串）也讀得懂：`title`、`author` 變成依「書名」「作者」欄位排序。
 

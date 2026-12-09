@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::base::storage::write_atomically;
 
 mod filter;
-pub use filter::Filter;
+pub use filter::{Filter, UNSET, shown};
 
 pub const FILE_NAME: &str = "settings.toml";
 /// 格式錯誤的設定檔改名成這個留著（見 `Settings::load`）

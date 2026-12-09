@@ -1,9 +1,21 @@
 //! 書庫的篩選：每個欄位勾選幾個值。同一個欄位裡符合任一個就算（OR），不同欄位都要符合（AND）。
-//! 設定檔裡是 `[filter]` 表格，`欄位 = ["值", …]`；舊版的 `field`／`value` 兩個字串也讀得懂。
+//! 設定檔裡是 `[filter]` 表格，`欄位 = ["值", …]`；空字串（`UNSET`）是「這個欄位沒有值的書」。
+//! 舊版的 `field`／`value` 兩個字串也讀得懂。
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+
+/// 「沒有值」這個選項在設定檔裡的寫法
+pub const UNSET: &str = "";
+/// 「沒有值」這個選項給人看的文字
+pub const UNSET_LABEL: &str = "（未設定）";
+
+/// 給人看的值：空字串是「（未設定）」
+#[must_use]
+pub fn shown(value: &str) -> &str {
+    if value == UNSET { UNSET_LABEL } else { value }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(from = "FilterInput", into = "BTreeMap<String, Vec<String>>")]
@@ -55,16 +67,30 @@ impl Filter {
         self.chosen.remove(field);
     }
 
-    /// 每個有勾選的欄位都要有一個值是勾選的；`values` 給一個欄位、回傳書在這個欄位的值（顯示的寫法）
+    /// 每個有勾選的欄位都要有一個值是勾選的（勾了 `UNSET` 時，沒有值也算）；
+    /// `values` 給一個欄位、回傳書在這個欄位的值（顯示的寫法）
     pub fn matches(&self, mut values: impl FnMut(&str) -> Vec<String>) -> bool {
-        self.chosen.iter().all(|(field, chosen)| values(field).iter().any(|value| chosen.contains(value)))
+        self.chosen.iter().all(|(field, chosen)| {
+            let values = values(field);
+            if values.is_empty() {
+                chosen.iter().any(|value| value == UNSET)
+            } else {
+                values.iter().any(|value| chosen.contains(value))
+            }
+        })
+    }
+
+    /// 某個欄位勾的值，給人看的寫法以「、」接起來
+    #[must_use]
+    pub fn shown_values(&self, field: &str) -> String {
+        self.chosen(field).iter().map(|value| shown(value)).collect::<Vec<_>>().join("、")
     }
 
     /// 給人看的條件：「書櫃：小說、長篇　作者：某某」
     #[must_use]
     pub fn label(&self) -> String {
         let parts: Vec<String> =
-            self.chosen.iter().map(|(field, values)| format!("{field}：{}", values.join("、"))).collect();
+            self.chosen.keys().map(|field| format!("{field}：{}", self.shown_values(field))).collect();
         parts.join("　")
     }
 }
@@ -145,6 +171,23 @@ mod tests {
     }
 
     #[test]
+    fn unset_matches_books_without_values_with_or_inside_and_across_fields() {
+        let mut filter = Filter::one("系列", UNSET);
+        assert!(filter.matches(book), "沒有系列的書");
+        filter.toggle("書櫃", UNSET);
+        assert!(!filter.matches(book), "有書櫃的書不算沒有書櫃");
+        filter.toggle("書櫃", "長篇");
+        assert!(filter.matches(book), "同一個欄位：沒有值或長篇");
+        filter.toggle("作者", "乙");
+        assert!(!filter.matches(book), "不同欄位都要符合");
+        filter.toggle("作者", UNSET);
+        assert!(!filter.matches(book), "有作者「甲」，不算沒有作者");
+        filter.toggle("作者", "甲");
+        assert!(filter.matches(book));
+        assert_eq!(filter.label(), "作者：乙、（未設定）、甲　書櫃：（未設定）、長篇　系列：（未設定）");
+    }
+
+    #[test]
     fn reads_old_and_new_formats() {
         let read = |text: &str| toml::from_str::<BTreeMap<String, Filter>>(text).unwrap().remove("filter").unwrap();
         assert_eq!(read("[filter]\nfield = \"書櫃\"\nvalue = \"小說\"\n"), Filter::one("書櫃", "小說"));
@@ -159,5 +202,10 @@ mod tests {
         );
         let text = toml::to_string(&BTreeMap::from([("filter", both.clone())])).unwrap();
         assert_eq!(read(&text), both);
+        let unset = read("[filter]\n\"系列\" = [\"\", \"長篇\"]\n");
+        assert_eq!(unset.chosen("系列"), ["", "長篇"], "空字串是未設定");
+        let saved = toml::to_string(&BTreeMap::from([("filter", unset.clone())])).unwrap();
+        assert!(saved.contains(r#"["", "#), "存回時留著空字串：{saved}");
+        assert_eq!(read(&saved), unset);
     }
 }

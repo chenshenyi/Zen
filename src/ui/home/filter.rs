@@ -1,11 +1,11 @@
 //! 篩選畫面：第一層列出欄位（右邊是勾了哪些值），點欄位進第二層勾選它出現過的值，可以勾很多個。
-//! 同一個欄位勾的值符合任一個就算，不同欄位都要符合（`Filter`）。返回第一層時才套用到書庫。
+//! 有書沒有值的欄位，選項最前面是「（未設定）」。同一個欄位勾的值符合任一個就算，不同欄位都要符合（`Filter`）。返回第一層時才套用到書庫。
 
 use crate::app::{Action, Command, Context, Refresh, Screen};
 use crate::base::geometry::Rect;
 use crate::base::numeric::{index, quotient, quotient_usize};
 use crate::data::library::order;
-use crate::data::settings::Filter;
+use crate::data::settings::{Filter, shown};
 use crate::input::Button;
 use crate::input::gesture::{Direction, Gesture};
 use crate::render::graphics::Canvas;
@@ -61,9 +61,7 @@ impl FilterPicker {
                 let clear = if self.draft.is_active() { "清除全部條件" } else { "不篩選" };
                 let fields = context.library.fields.iter().filter(|field| field.filter);
                 let mut rows = vec![Row::Clear(clear.to_owned())];
-                rows.extend(
-                    fields.map(|field| Row::Field(field.name.clone(), self.draft.chosen(&field.name).join("、"))),
-                );
+                rows.extend(fields.map(|field| Row::Field(field.name.clone(), self.draft.shown_values(&field.name))));
                 rows
             },
             |field| {
@@ -149,7 +147,13 @@ impl Screen for FilterPicker {
                 }
                 Row::Value { value, count, checked } => {
                     let (text, mark) = inner.split_right(BOX + PADDING);
-                    label(canvas, &context.font, &format!("{value}（{count}）"), text, (BODY_SIZE, BLACK, Align::Left));
+                    label(
+                        canvas,
+                        &context.font,
+                        &format!("{}（{count}）", shown(value)),
+                        text,
+                        (BODY_SIZE, BLACK, Align::Left),
+                    );
                     check_box(canvas, mark, *checked);
                 }
             }
