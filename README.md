@@ -21,7 +21,10 @@ Kobo Sage 專用的電子書閱讀器。從 Kobo 的 NickelMenu 啟動，取代�
 
 ## 安裝
 
-需要 [mise](https://mise.jdx.dev) 與 [NickelMenu](https://pgaskin.net/NickelMenu/)。Kobo 以 USB 接上 Mac 後：
+需要 [NickelMenu](https://pgaskin.net/NickelMenu/)。一般用 [Zen Management](https://github.com/chenshenyi/ZenManagement) 的「安裝 Zen」：
+它會下載[最新的 release](https://github.com/chenshenyi/Zen/releases/latest)（`zen-dist.tar.gz`）裝到 Kobo。
+
+從原始碼編譯要 [mise](https://mise.jdx.dev)。Kobo 以 USB 接上 Mac 後：
 
 ```sh
 mise install

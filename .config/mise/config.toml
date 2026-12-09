@@ -2,6 +2,7 @@
 #
 #     mise run kobo               編譯 Kobo 版、安裝到接上 USB 的 Kobo（/Volumes/KOBOeReader）並退出（日常只需要這個）
 #     mise run build              只編譯 Kobo 版並組好 target/zen-dist（不安裝）
+#     mise run release            發佈到 GitHub release（zen-dist.tar.gz；Zen Management 安裝時下載最新的）
 #     mise run sim -- <腳本>      在 Mac 上用模擬器跑操作腳本，截圖存 PNG（docs/development.md）
 #     mise run screenshots        重新產生 docs/screenshots/ 的截圖（合成的書）
 #     mise run fmt                格式化 Rust
@@ -34,6 +35,10 @@ run = "mise install"
 [tasks.build]
 description = "編譯 Kobo 版（release、靜態連結）並組好 target/zen-dist"
 run = "packaging/build.sh"
+
+[tasks.release]
+description = "編譯並發佈到 GitHub release（v<版本>，附 zen-dist.tar.gz）；要先 push 到 master"
+run = "packaging/release.sh"
 
 [tasks.kobo]
 description = "編譯並安裝到接上 USB 的 Kobo，完成後退出（--no-eject 不退出）"
