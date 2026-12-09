@@ -169,8 +169,8 @@ mod tests {
         fs::write(paths.books.join("丙.pdf"), b"third").unwrap();
         let first = identity::of_file(&paths.books.join("小說/甲.epub"), 5).unwrap();
         let catalog = format!(
-            r#"{{"version": 1,
-                "fields": [{{"name": "書名", "show": "title"}}, {{"name": "作者", "multiple": true, "show": "detail"}}],
+            r#"{{"version": 2,
+                "fields": [{{"name": "書名", "show": "title"}}, {{"name": "作者", "type": "tag", "show": "detail"}}],
                 "books": [{{"id": "{first}", "file": "舊的路徑.epub", "added": 7,
                             "values": {{"書名": ["甲書"], "作者": ["甲", "乙"]}}}},
                            {{"id": "不對的識別碼", "file": "乙.pdf", "values": {{"書名": ["乙書"]}}}},

@@ -35,8 +35,8 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
 /// 加入書庫的時間（全部相同，書單依路徑排）
 const ADDED: u64 = 1_800_000_000;
 
-fn field(name: &str, multiple: bool, show: Show) -> Field {
-    Field { name: name.to_owned(), kind: FieldType::Text, multiple, show, filter: true }
+fn field(name: &str, kind: FieldType, show: Show) -> Field {
+    Field { name: name.to_owned(), kind, show, filter: true }
 }
 
 /// 寫一本書，並在書目加一筆
@@ -77,9 +77,9 @@ pub fn write_library(root: &Path) -> Result<(), String> {
     let catalog = Catalog {
         version: VERSION,
         fields: vec![
-            field("書名", false, Show::Title),
-            field("作者", true, Show::Detail),
-            field("書櫃", true, Show::None),
+            field("書名", FieldType::Text, Show::Title),
+            field("作者", FieldType::Tag, Show::Detail),
+            field("書櫃", FieldType::Tag, Show::None),
         ],
         books,
     };
