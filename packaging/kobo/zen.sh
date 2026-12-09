@@ -10,6 +10,19 @@ if [ "$ZEN_FROM_TMP" != 1 ]; then
     ZEN_FROM_TMP=1 exec /bin/sh /tmp/zen.sh "$@"
 fi
 
+# 關掉這個行程開著、指向 /mnt/onboard 的檔案描述元。shell 讀腳本用的描述元（通常是 10）在 exec 之後
+# 還留著：/tmp 的這份仍開著 /mnt/onboard/.adds/zen/zen.sh，卸載會失敗（2026-12-09 記錄檔）
+close_onboard_fds() {
+    for link in /proc/$$/fd/*; do
+        fd=${link##*/}
+        [ "$fd" -gt 2 ] 2>/dev/null || continue
+        case "$(readlink "$link" 2>/dev/null)" in
+            /mnt/onboard*) eval "exec $fd<&-" ;;
+        esac
+    done
+}
+close_onboard_fds
+
 home=/mnt/onboard/.adds/zen
 # Zen 的 HOME；只給 zen 這個程序，Nickel 重新啟動時沿用原本的環境
 zen_home=/mnt/onboard
@@ -119,14 +132,22 @@ share_usb() {
     echo "zen.sh：連線到電腦：$device（$fstype，$options），模組 $module"
 
     exec >>"$usb_log" 2>&1
+    close_onboard_fds
     sync
     echo 3 >/proc/sys/vm/drop_caches
+    # 一般卸載失敗時：沒有行程開著上面的檔案（只剩核心或已結束行程的參照）才改用延遲卸載（umount -l，Plato 也這樣做）；
+    # 還有行程開著檔案時不連線，免得它跟電腦同時寫同一個檔案系統
     if ! umount /mnt/onboard; then
-        echo "zen.sh：卸不下 /mnt/onboard；開著上面檔案的行程："
-        holders
-        back_to_log
-        notice=$(printf '無法連線到電腦\nKobo 的儲存空間正被使用')
-        return 1
+        open_files=$(holders)
+        if [ -z "$open_files" ] && umount -l /mnt/onboard; then
+            echo "zen.sh：一般卸載失敗、沒有行程開著檔案，改用延遲卸載"
+        else
+            echo "zen.sh：卸不下 /mnt/onboard；開著上面檔案的行程："
+            echo "$open_files"
+            back_to_log
+            notice=$(printf '無法連線到電腦\nKobo 的儲存空間正被使用')
+            return 1
+        fi
     fi
     udc=""
     case "$module" in

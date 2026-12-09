@@ -125,9 +125,12 @@ Zen 執行時 Nickel 已經停掉，沒有人把儲存空間交給電腦，Zen �
   Zen 每秒讀一次，變了才問；一開始的狀態不算（電腦退出、Zen 重新開起來時線還接著）。接上電腦也會叫醒休眠中的 Zen。
 - 使用者按「連線」後 Zen 把螢幕換成「已連線到電腦」（電子紙停在這一頁）、留下 `~/.local/state/zen/.usb`、結束，其餘由 `zen.sh` 做：
   1. 腳本在一開始就把自己複製到 `/tmp` 從那裡執行、工作目錄是 `/`，連線時輸出先寫到 `/tmp/zen-usb.log`：
-     開著 `/mnt/onboard` 上任何檔案都卸載不了。
+     開著 `/mnt/onboard` 上任何檔案都卸載不了。`exec` 到 `/tmp` 那份之後，shell 讀腳本用的描述元（通常是 10）還開著
+     `/mnt/onboard/.adds/zen/zen.sh`，所以啟動時與連線前都關掉這個行程指向 `/mnt/onboard` 的描述元
+     （2026-12-09 記錄檔：`/proc/<pid>/fd/10 → …/zen.sh` 擋住卸載，Mac 顯示儲存空間正被使用）。
   2. 從 `/proc/mounts` 讀 `/mnt/onboard` 的裝置、檔案系統與掛載選項（不寫死分割區）；從 `.kobo/version` 讀序號（第 1 欄）與韌體版本（第 3 欄）。
-  3. `sync`、寫 `3` 到 `/proc/sys/vm/drop_caches`、`umount /mnt/onboard`。失敗時列出開著上面檔案的行程，不連線，重新開 Zen 顯示原因。
+  3. `sync`、寫 `3` 到 `/proc/sys/vm/drop_caches`、`umount /mnt/onboard`。失敗時看有沒有行程開著上面的檔案：沒有就改用 `umount -l`（延遲卸載，Plato 的 `usb-enable.sh` 一律這樣做）；
+     有就列出那些行程、不連線，重新開 Zen 顯示原因（不讓它跟電腦同時寫同一個檔案系統）。
   4. 核心模組在 `/drivers/<平台>/`（平台是 Nickel 的 `PLATFORM` 環境變數；沒有時找 `/drivers/*`）：
      有 `g_mass_storage.ko` 就用它，參數 `file=<裝置> stall=0 removable=1 idVendor=0x2237 idProduct=0x4231 iManufacturer=Kobo iProduct=eReader-<韌體版本> iSerialNumber=<序號>`；
      否則用 `usb/gadget/g_file_storage.ko`（同一層有 `arcotg_udc.ko` 時先載入、等 2 秒），參數名稱是 `vendor`、`product`、`vendor_id`、`product_id`、`SN`。
