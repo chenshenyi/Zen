@@ -120,7 +120,8 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
 Zen 執行時 Nickel 已經停掉，沒有人把儲存空間交給電腦，Zen 自己做。以下的模組、參數與 ID 來自公開的資料（KOReader 的 KoboUSBMS 說明），
 **還沒在實機確認**；每一步都寫進記錄檔。
 
-- 偵測：`/sys/class/power_supply/` 底下 `type` 是 `USB` 的資料夾（Sage 上有 `ac`、`battery`、`usb` 三個），`online` 是 `1` 時接著電腦。
+- 偵測：`/sys/class/power_supply/` 底下 `type` 是 `USB` 的資料夾（Sage 上有 `ac`、`battery`、`usb` 三個），`online` 不是 `0` 時接著電腦
+  （2026-12-09 記錄檔：Sage 接 Mac 時 `usb` 與 `ac` 的 `online` 都是 `2`；原本只認 `1`，連線兩三秒就被當成拔線而斷開）。
   Zen 每秒讀一次，變了才問；一開始的狀態不算（電腦退出、Zen 重新開起來時線還接著）。接上電腦也會叫醒休眠中的 Zen。
 - 使用者按「連線」後 Zen 把螢幕換成「已連線到電腦」（電子紙停在這一頁）、留下 `~/.local/state/zen/.usb`、結束，其餘由 `zen.sh` 做：
   1. 腳本在一開始就把自己複製到 `/tmp` 從那裡執行、工作目錄是 `/`，連線時輸出先寫到 `/tmp/zen-usb.log`：

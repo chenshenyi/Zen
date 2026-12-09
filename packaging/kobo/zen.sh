@@ -52,11 +52,12 @@ ifconfig "$INTERFACE" down
 # 連線到電腦期間的輸出先寫在這裡，掛回 /mnt/onboard 後接到記錄檔後面
 usb_log=/tmp/zen-usb.log
 
-# USB 線有沒有接著：type 是 USB 的電源的 online；沒有這個電源時看電池是不是在放電
+# USB 線有沒有接著：type 是 USB 的電源的 online 不是 0（Sage 接 Mac 時是 2，不是 1）；沒有這個電源時看電池是不是在放電
 usb_online() {
     for supply in /sys/class/power_supply/*; do
         if [ "$(cat "$supply/type" 2>/dev/null)" = USB ] && [ -e "$supply/online" ]; then
-            [ "$(cat "$supply/online")" = 1 ]
+            value=$(cat "$supply/online" 2>/dev/null)
+            [ -n "$value" ] && [ "$value" != 0 ]
             return
         fi
     done

@@ -251,6 +251,13 @@ fn emit_pen(
     }
 }
 
+/// USB 電源的 `online`：0 是沒接；Sage 接電腦時是 2（2026-12-09 記錄檔），不能只認 1
+#[must_use]
+pub fn usb_online(value: &str) -> bool {
+    let value = value.trim();
+    !value.is_empty() && value != "0"
+}
+
 /// 兩顆翻頁鍵要不要對調：`rotation` 是驅動的旋轉值。直式時兩顆鍵在右側、上面那顆（193）往前翻；
 /// 轉向後用觸控同一套座標轉換算出兩顆鍵在畫面上的位置，左邊或上面那顆往前翻、右邊或下面那顆往後翻。
 /// 兩顆鍵沿著面板的 X 軸排（面板 X 對到直式的高，見 `docs/hardware.md`）
@@ -401,6 +408,14 @@ mod tests {
         touches.flush(3.5, &mut flushed);
         assert!(matches!(flushed[..], [Input::Pen { phase: Phase::Up, .. }]), "{flushed:?}");
         assert_eq!(pen_frame(&mut touches, (900, 900), 0, 3.6), [], "又懸停，不畫");
+    }
+
+    #[test]
+    fn any_nonzero_usb_online_value_means_plugged_in() {
+        assert!(usb_online("1"));
+        assert!(usb_online("2\n"), "Sage 接 Mac");
+        assert!(!usb_online("0"));
+        assert!(!usb_online(""), "讀不到");
     }
 
     #[test]
