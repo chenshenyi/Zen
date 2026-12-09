@@ -3,6 +3,7 @@
 //! 跳轉標記（讀譜用）見 `jumps`：頁尾的按鈕點了跳到另一頁。
 //! 翻頁用灰階局部更新，每翻幾頁（設定）全畫面閃一次清殘影；每次翻頁都存進度。
 
+mod bookmarks;
 pub mod contents;
 pub mod document;
 pub mod epub;
@@ -33,7 +34,6 @@ use crate::render::graphics::Canvas;
 use crate::render::icons::Icon;
 use crate::ui::overlays::display::DisplayDialog;
 use crate::ui::overlays::light::LightDialog;
-use crate::ui::overlays::notice::Notice;
 use crate::ui::theme::{BAR_HEIGHT, BLACK, GRAY, SMALL_SIZE};
 use crate::ui::widgets::bar::top_bar;
 use crate::ui::widgets::hits::Hits;
@@ -56,6 +56,7 @@ enum Target {
     Handwriting,
     Progress,
     Contents,
+    Bookmarks,
     Display,
     Light,
     Rotate,
@@ -74,6 +75,7 @@ type Tab = (Icon, &'static str, Target);
 const fn tab(name: &str) -> Option<Tab> {
     Some(match name.as_bytes() {
         b"contents" => (Icon::Contents, "目錄", Target::Contents),
+        b"bookmarks" => (Icon::BookmarkFilled, "書籤", Target::Bookmarks),
         b"display" => (Icon::TextSize, "顯示調整", Target::Display),
         b"light" => (Icon::Light, "燈光調整", Target::Light),
         b"rotate" => (Icon::Rotate, "旋轉", Target::Rotate),
@@ -213,6 +215,7 @@ impl Reader {
                 vec![Command::Pop]
             }
             Target::Contents => vec![Command::Act(Action::ShowContents)],
+            Target::Bookmarks => vec![Command::Act(Action::ShowBookmarks)],
             Target::Bookmark => {
                 match self.bookmarked(context) {
                     Some(found) => {
@@ -396,11 +399,19 @@ impl Screen for Reader {
         let frame = self.frame(context);
         match action {
             Action::ShowContents => {
+                // 沒有目錄也打開清單（寫「這本書沒有目錄」），上方列的書籤鍵照樣能切到書籤清單
                 let entries = self.document.contents();
-                if entries.is_empty() {
-                    return vec![Command::Push(Box::new(Notice::new("沒有目錄", "這本書沒有目錄或大綱。")))];
-                }
-                vec![Command::Push(Box::new(Contents::new(entries, self.document.current_entry())))]
+                let contents = Contents::new(entries, self.document.current_entry())
+                    .with_buttons(vec![(Icon::Bookmark, Action::ShowBookmarks)]);
+                vec![Command::Push(Box::new(contents))]
+            }
+            Action::ShowBookmarks => vec![self.bookmark_list(context)],
+            Action::GoToBookmark(index) => {
+                let Some(mark) = self.progress.bookmarks.get(index).copied() else { return Vec::new() };
+                self.document.go_to(mark, frame, context);
+                self.chrome = false;
+                self.save(context);
+                vec![Command::Redraw(Refresh::Full)]
             }
             Action::GoToEntry(entry) => {
                 self.document.go_to_entry(entry, frame, context);

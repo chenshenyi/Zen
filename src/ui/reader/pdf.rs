@@ -246,6 +246,15 @@ impl Document for PdfDocument {
         format!("{}／{}", self.page + 1, self.count)
     }
 
+    fn describe(&mut self, position: Position) -> String {
+        let Position::Page { page } = position else { return String::new() };
+        let page = usize::try_from(page).unwrap_or(0);
+        let number = format!("第 {} 頁", page + 1);
+        // 大綱裡最後一個在這頁或之前的項目
+        let title = self.outline.iter().rev().find(|entry| entry.page <= page);
+        title.map_or_else(|| number.clone(), |entry| format!("{number}　{}", entry.title))
+    }
+
     fn contents(&self) -> Vec<Entry> {
         self.outline.iter().map(|entry| Entry { title: entry.title.clone(), depth: entry.depth }).collect()
     }

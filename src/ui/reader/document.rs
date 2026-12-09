@@ -54,6 +54,8 @@ pub trait Document: fmt::Debug {
     /// 頁尾的位置說明（例如「3／12」）
     fn location(&self) -> String;
     fn contents(&self) -> Vec<Entry>;
+    /// 書籤清單上這個位置的說明（所在的章與位置）
+    fn describe(&mut self, position: Position) -> String;
     /// 目前在目錄的哪一項
     fn current_entry(&self) -> Option<usize>;
     fn go_to_entry(&mut self, entry: usize, frame: Rect, context: &Context);

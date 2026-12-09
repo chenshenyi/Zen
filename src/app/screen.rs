@@ -38,6 +38,9 @@ pub enum Action {
     /// 閱讀中：打開目錄、跳到目錄第幾項、打開顯示調整
     ShowContents,
     GoToEntry(usize),
+    /// 閱讀中：打開書籤清單、跳到第幾個書籤
+    ShowBookmarks,
+    GoToBookmark(usize),
     ShowDisplay,
     /// 跳轉標記：取名（新增或改名中的那個）、改名第幾個、刪除第幾個
     NameJump(String),

@@ -402,6 +402,8 @@ impl<P: Platform> App<P> {
             | Action::Open(_)
             | Action::ShowContents
             | Action::GoToEntry(_)
+            | Action::ShowBookmarks
+            | Action::GoToBookmark(_)
             | Action::ShowDisplay
             | Action::NameJump(_)
             | Action::RenameJump(_)

@@ -40,11 +40,11 @@ fn the_progress_bar_jumps_and_the_tabs_rotate_and_adjust_the_display() {
     // 進度條的軌道大約從 x 184 到 1374：點正中間
     run(&mut app, "tap 779 1722\n", root).unwrap();
     assert!((fraction(&app) - 0.5).abs() < 0.08, "跳到一半附近：{}", fraction(&app));
-    // 分頁列：目錄、顯示調整、燈光調整、旋轉、跳轉，各 288 寬
-    run(&mut app, "tap 1008 1854\n", root).unwrap();
+    // 分頁列：目錄、書籤、顯示調整、燈光調整、旋轉、跳轉，各 240 寬
+    run(&mut app, "tap 1080 1854\n", root).unwrap();
     assert_eq!(app.context().settings.rotation, 1, "旋轉");
-    // 橫式 1920×1440：顯示調整在第二格（各 384 寬）；對話框第一列是字級，「＋」在最右邊
-    run(&mut app, "tap 576 1374\ntap 1806 838\n", root).unwrap();
+    // 橫式 1920×1440：顯示調整在第三格（各 320 寬）；對話框第一列是字級，「＋」在最右邊
+    run(&mut app, "tap 800 1374\ntap 1806 838\n", root).unwrap();
     assert!((app.context().settings.font_size - 50.0).abs() < f32::EPSILON, "字級 44 → 50");
     run(&mut app, "tap 960 300\n", root).unwrap();
     let saved = Settings::load(&app.context().paths.config).unwrap();
@@ -74,7 +74,7 @@ fn a_jump_mark_is_placed_on_one_page_and_jumps_to_another() {
     // 打開、叫出上下列、用進度條到第 5 頁（75%）
     run(&mut app, "tap 700 200\ntap 720 900\ntap 1076 1722\n", root).unwrap();
     assert_eq!(page(&app), Some(Position::Page { page: 4 }));
-    // 分頁列第五格「跳轉」→ 標記模式；從進度條滑到 25%（第 2 頁）、翻頁鍵往後再往前（上下列還在）
+    // 分頁列第六格「跳轉」→ 標記模式；從進度條滑到 25%（第 2 頁）、翻頁鍵往後再往前（上下列還在）
     run(&mut app, "tap 1296 1854\nswipe 1076 1722 481 1722\npress forward\npress backward\n", root).unwrap();
     assert_eq!(page(&app), Some(Position::Page { page: 1 }));
     // 標記模式的分頁列：取消、確認標記；確認後選第一個名稱（頁數）
@@ -97,6 +97,30 @@ fn a_jump_mark_is_placed_on_one_page_and_jumps_to_another() {
     assert_eq!(jumps(&app)[0].name, "反覆", "改名");
     run(&mut app, "hold 140 1878\ntap 150 1780\n", root).unwrap();
     assert!(jumps(&app).is_empty(), "刪掉");
+}
+
+fn bookmarks(app: &App<Simulator>) -> Vec<Position> {
+    app.context().library.progress.values().next().map_or_else(Vec::new, |progress| progress.bookmarks.clone())
+}
+
+/// 書籤清單：在開頭加書籤、跳到一半，從分頁列的「書籤」打開清單，點第一項回到書籤那裡
+#[test]
+fn the_bookmark_list_jumps_back_to_a_bookmark() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let mut app = reading(root);
+    // 上方列最右邊是書籤鍵（EPUB 沒有筆）
+    run(&mut app, "tap 1374 66\n", root).unwrap();
+    let marks = bookmarks(&app);
+    assert_eq!(marks.len(), 1, "加了書籤");
+    run(&mut app, "tap 779 1722\n", root).unwrap();
+    assert_ne!(page(&app), Some(marks[0]), "跳到一半");
+    // 分頁列第二格「書籤」→ 清單；第一列是那個書籤
+    run(&mut app, "tap 360 1854\ntap 700 190\n", root).unwrap();
+    assert_eq!(page(&app), Some(marks[0]), "回到書籤的位置");
+    // 目錄上方列的書籤鍵也能打開清單（目錄 → 書籤 → 第一項）
+    run(&mut app, "tap 720 900\ntap 779 1722\ntap 120 1854\ntap 1374 66\ntap 700 190\n", root).unwrap();
+    assert_eq!(page(&app), Some(marks[0]));
 }
 
 /// 設定的分頁列：不認得的、重複的略過；「翻轉」轉 180 度

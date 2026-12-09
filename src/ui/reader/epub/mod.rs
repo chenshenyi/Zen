@@ -4,6 +4,8 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+mod label;
+
 use super::document::{Document, Entry};
 use crate::app::Context;
 use crate::base::geometry::Rect;
@@ -75,6 +77,7 @@ const fn typography(context: &Context) -> Typography {
     }
 }
 
+#[expect(clippy::multiple_inherent_impl, reason = "書籤清單的說明在 label.rs，這個檔才不會超過 400 行")]
 impl EpubDocument {
     #[must_use]
     pub fn new(epub: Epub) -> Self {
@@ -320,6 +323,10 @@ impl Document for EpubDocument {
 
     fn location(&self) -> String {
         format!("{}／{}", self.page + 1, self.page_count)
+    }
+
+    fn describe(&mut self, position: Position) -> String {
+        self.label(position)
     }
 
     fn contents(&self) -> Vec<Entry> {

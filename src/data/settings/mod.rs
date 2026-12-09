@@ -146,9 +146,9 @@ impl Default for Settings {
     }
 }
 
-/// 分頁列可放的按鈕：目錄、顯示調整、燈光調整、旋轉（順時針 90 度）、翻轉（180 度）、跳轉
-pub const TABS: [&str; 6] = ["contents", "display", "light", "rotate", "flip", "jumps"];
-pub const DEFAULT_TABS: [&str; 5] = ["contents", "display", "light", "rotate", "jumps"];
+/// 分頁列可放的按鈕：目錄、書籤清單、顯示調整、燈光調整、旋轉（順時針 90 度）、翻轉（180 度）、跳轉
+pub const TABS: [&str; 7] = ["contents", "bookmarks", "display", "light", "rotate", "flip", "jumps"];
+pub const DEFAULT_TABS: [&str; 6] = ["contents", "bookmarks", "display", "light", "rotate", "jumps"];
 /// 分頁列最多幾個按鈕（直式時每個至少 240 像素寬）
 pub const MAX_TABS: usize = 6;
 pub const FONT_SIZES: [f32; 7] = [32.0, 36.0, 40.0, 44.0, 50.0, 56.0, 64.0];

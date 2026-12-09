@@ -1,5 +1,5 @@
 //! 清單畫面：閱讀的目錄（依層級縮排，目前讀到的那一項左邊有黑條，點一項跳過去），
-//! 也用在跳轉標記的名稱（點一項送出對應的動作）。
+//! 也用在書籤清單與跳轉標記的名稱（點一項送出對應的動作）。上方列右邊可以放按鈕（目錄的書籤鍵切到書籤清單）。
 
 use super::document::Entry;
 use crate::app::{Action, Command, Context, Refresh, Screen};
@@ -8,6 +8,7 @@ use crate::base::numeric::{index, quotient, quotient_usize, signed};
 use crate::input::Button;
 use crate::input::gesture::{Direction, Gesture};
 use crate::render::graphics::Canvas;
+use crate::render::icons::Icon;
 use crate::ui::theme::{BAR_HEIGHT, BLACK, BODY_SIZE, LIGHT_GRAY, MENU_ROW, PADDING, THIN};
 use crate::ui::widgets::bar::{pager, top_bar};
 use crate::ui::widgets::hits::Hits;
@@ -20,6 +21,8 @@ const MARKER: i32 = 10;
 enum Target {
     Back,
     Entry(usize),
+    /// 上方列右邊第幾個按鈕
+    Button(usize),
     Previous,
     Next,
 }
@@ -34,6 +37,10 @@ pub struct Contents {
     page: Option<usize>,
     pages: usize,
     hits: Hits<Target>,
+    /// 上方列右邊的按鈕：點了關掉清單、送出動作
+    buttons: Vec<(Icon, Action)>,
+    /// 沒有項目時的說明
+    empty: &'static str,
 }
 
 impl Contents {
@@ -47,7 +54,23 @@ impl Contents {
             page: None,
             pages: 1,
             hits: Hits::default(),
+            buttons: Vec::new(),
+            empty: "這本書沒有目錄",
         }
+    }
+
+    /// 上方列右邊加按鈕
+    #[must_use]
+    pub fn with_buttons(mut self, buttons: Vec<(Icon, Action)>) -> Self {
+        self.buttons = buttons;
+        self
+    }
+
+    /// 沒有項目時顯示的說明
+    #[must_use]
+    pub const fn with_empty(mut self, empty: &'static str) -> Self {
+        self.empty = empty;
+        self
     }
 
     /// 選項清單：每項的文字與點了送出的動作；`current` 那一項標出來
@@ -55,7 +78,17 @@ impl Contents {
     pub fn choices(title: &str, choices: Vec<(String, Action)>, current: Option<usize>) -> Self {
         let (entries, actions) =
             choices.into_iter().map(|(text, action)| (Entry { title: text, depth: 0 }, action)).unzip();
-        Self { title: title.to_owned(), entries, actions, current, page: None, pages: 1, hits: Hits::default() }
+        Self {
+            title: title.to_owned(),
+            entries,
+            actions,
+            current,
+            page: None,
+            pages: 1,
+            hits: Hits::default(),
+            buttons: Vec::new(),
+            empty: "沒有選項",
+        }
     }
 
     fn turn(&mut self, forward: bool) -> Vec<Command> {
@@ -74,7 +107,9 @@ impl Screen for Contents {
         self.hits.clear();
         let (bar, below) = canvas.rect().split_top(BAR_HEIGHT);
         let (list, bottom) = below.split_bottom(BAR_HEIGHT);
-        top_bar(canvas, context, bar, (Some(Target::Back), &self.title), &[], &mut self.hits);
+        let buttons: Vec<(Icon, Target)> =
+            self.buttons.iter().enumerate().map(|(position, (icon, _))| (*icon, Target::Button(position))).collect();
+        top_bar(canvas, context, bar, (Some(Target::Back), &self.title), &buttons, &mut self.hits);
         let per_page = index(quotient(list.height(), MENU_ROW)).max(1);
         self.pages = quotient_usize(self.entries.len() + per_page - 1, per_page).max(1);
         let page = self.page.unwrap_or_else(|| quotient_usize(self.current.unwrap_or(0), per_page)).min(self.pages - 1);
@@ -99,7 +134,7 @@ impl Screen for Contents {
             label(
                 canvas,
                 &context.font,
-                if self.actions.is_empty() { "這本書沒有目錄" } else { "沒有選項" },
+                self.empty,
                 list.split_top(BAR_HEIGHT * 2).0,
                 (BODY_SIZE, BLACK, Align::Center),
             );
@@ -116,6 +151,10 @@ impl Screen for Contents {
                     let action = self.actions.get(position).cloned().unwrap_or(Action::GoToEntry(position));
                     vec![Command::Pop, Command::Act(action)]
                 }
+                Some(Target::Button(position)) => match self.buttons.get(position) {
+                    Some((_, action)) => vec![Command::Pop, Command::Act(action.clone())],
+                    None => Vec::new(),
+                },
                 Some(Target::Previous) => self.turn(false),
                 Some(Target::Next) => self.turn(true),
                 None => Vec::new(),
