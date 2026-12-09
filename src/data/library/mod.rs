@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 pub use catalog::{Catalog, Field, FieldType, Show, Value};
-pub use progress::{Position, Progress};
+pub use progress::{Jump, Position, Progress};
 
 use crate::data::paths::Paths;
 

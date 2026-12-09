@@ -4,9 +4,11 @@ use std::fs;
 use std::path::Path;
 
 use crate::app::{App, Context, Platform};
+use crate::data::library::{Jump, Position};
 use crate::data::paths::Paths;
 use crate::data::settings::Settings;
 use crate::document::epub::sample;
+use crate::document::pdf;
 use crate::render::text::Font;
 use crate::sim::Simulator;
 use crate::sim::script::run;
@@ -38,13 +40,61 @@ fn the_progress_bar_jumps_and_the_tabs_rotate_and_adjust_the_display() {
     // 進度條的軌道大約從 x 184 到 1374：點正中間
     run(&mut app, "tap 779 1722\n", root).unwrap();
     assert!((fraction(&app) - 0.5).abs() < 0.08, "跳到一半附近：{}", fraction(&app));
-    // 分頁列：目錄、顯示調整、燈光調整、旋轉，各 360 寬
-    run(&mut app, "tap 1260 1854\n", root).unwrap();
+    // 分頁列：目錄、顯示調整、燈光調整、旋轉、跳轉，各 288 寬
+    run(&mut app, "tap 1008 1854\n", root).unwrap();
     assert_eq!(app.context().settings.rotation, 1, "旋轉");
-    // 橫式 1920×1440：顯示調整在第二格；對話框第一列是字級，「＋」在最右邊
-    run(&mut app, "tap 720 1374\ntap 1806 970\n", root).unwrap();
+    // 橫式 1920×1440：顯示調整在第二格（各 384 寬）；對話框第一列是字級，「＋」在最右邊
+    run(&mut app, "tap 576 1374\ntap 1806 970\n", root).unwrap();
     assert!((app.context().settings.font_size - 50.0).abs() < f32::EPSILON, "字級 44 → 50");
     run(&mut app, "tap 960 300\n", root).unwrap();
     let saved = Settings::load(&app.context().paths.config).unwrap();
     assert!((saved.font_size - 50.0).abs() < f32::EPSILON, "關掉對話框時存設定");
+}
+
+fn page(app: &App<Simulator>) -> Option<Position> {
+    app.context().library.progress.values().next().and_then(|progress| progress.position)
+}
+
+fn jumps(app: &App<Simulator>) -> Vec<Jump> {
+    app.context().library.progress.values().next().map_or_else(Vec::new, |progress| progress.jumps.clone())
+}
+
+/// 讀譜：在第 5 頁放一個跳回第 2 頁的標記，點頁尾的標記跳過去，長按刪掉
+#[test]
+fn a_jump_mark_is_placed_on_one_page_and_jumps_to_another() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let library = Paths::under(root).books;
+    fs::create_dir_all(&library).unwrap();
+    fs::write(library.join("譜.pdf"), pdf::sample(6)).unwrap();
+    let font = Font::load(Path::new("assets/fonts/Iansui-Regular.ttf")).unwrap();
+    let simulator = Simulator::default();
+    let context = Context::load(Paths::under(root), font, simulator.unix_time());
+    let mut app = App::new(simulator, context, Box::new(Home::default()));
+    // 打開、叫出上下列、用進度條到第 5 頁（75%）
+    run(&mut app, "tap 700 200\ntap 720 900\ntap 1076 1722\n", root).unwrap();
+    assert_eq!(page(&app), Some(Position::Page { page: 4 }));
+    // 分頁列第五格「跳轉」→ 標記模式；從進度條滑到 25%（第 2 頁）、翻頁鍵往後再往前（上下列還在）
+    run(&mut app, "tap 1296 1854\nswipe 1076 1722 481 1722\npress forward\npress backward\n", root).unwrap();
+    assert_eq!(page(&app), Some(Position::Page { page: 1 }));
+    // 標記模式的分頁列：取消、確認標記；確認後選第一個名稱（頁數）
+    run(&mut app, "tap 1080 1854\ntap 700 190\n", root).unwrap();
+    let placed = jumps(&app);
+    assert_eq!(placed.len(), 1);
+    assert_eq!(placed[0].name, "第 2 頁");
+    assert_eq!((placed[0].from, placed[0].to), (Position::Page { page: 4 }, Position::Page { page: 1 }));
+    assert_eq!(page(&app), Some(Position::Page { page: 4 }), "確認後回到原本那頁");
+    // 頁尾左邊的標記：點了跳到第 2 頁；第 2 頁沒有標記
+    run(&mut app, "tap 140 1878\n", root).unwrap();
+    assert_eq!(page(&app), Some(Position::Page { page: 1 }));
+    run(&mut app, "tap 140 1878\n", root).unwrap();
+    assert_eq!(page(&app), Some(Position::Page { page: 0 }), "第 2 頁沒有標記：點左下照常往前翻");
+    // 回到第 5 頁，長按標記、選「刪除」
+    run(&mut app, "tap 720 900\ntap 1076 1722\ntap 720 900\nhold 140 1878\n", root).unwrap();
+    assert_eq!(page(&app), Some(Position::Page { page: 4 }));
+    // 選單在標記上方：改名、刪除
+    run(&mut app, "tap 150 1660\ntap 700 310\n", root).unwrap();
+    assert_eq!(jumps(&app)[0].name, "反覆", "改名");
+    run(&mut app, "hold 140 1878\ntap 150 1780\n", root).unwrap();
+    assert!(jumps(&app).is_empty(), "刪掉");
 }

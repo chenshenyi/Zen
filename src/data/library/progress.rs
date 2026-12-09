@@ -20,6 +20,15 @@ pub enum Position {
     Text { chapter: u32, offset: u32 },
 }
 
+/// 跳轉標記：在 `from` 這頁的頁尾顯示 `name`，點了跳到 `to`（讀譜時的反覆、D.S. 等）
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct Jump {
+    pub from: Position,
+    pub to: Position,
+    pub name: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Progress {
@@ -30,6 +39,7 @@ pub struct Progress {
     pub opened: u64,
     pub finished: bool,
     pub bookmarks: Vec<Position>,
+    pub jumps: Vec<Jump>,
 }
 
 fn path(data: &Path, id: &str) -> PathBuf {
@@ -80,6 +90,8 @@ mod tests {
         assert!(progress.toggle_bookmark(Position::Text { chapter: 1, offset: 99 }));
         assert_eq!(progress.bookmarks[0], Position::Text { chapter: 1, offset: 99 });
         assert!(!progress.toggle_bookmark(Position::Text { chapter: 3, offset: 10 }), "再按一次取消");
+        let (from, to) = (Position::Page { page: 4 }, Position::Page { page: 1 });
+        progress.jumps.push(Jump { from, to, name: "反覆".to_owned() });
         progress.save(data.path(), "abc").unwrap();
         assert_eq!(Progress::load(data.path(), "abc"), Some(progress.clone()));
         assert_eq!(progress.percent(), 42);

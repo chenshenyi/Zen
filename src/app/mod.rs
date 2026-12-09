@@ -367,7 +367,10 @@ impl<P: Platform> App<P> {
             | Action::Open(_)
             | Action::ShowContents
             | Action::GoToEntry(_)
-            | Action::ShowDisplay => None,
+            | Action::ShowDisplay
+            | Action::NameJump(_)
+            | Action::RenameJump(_)
+            | Action::DeleteJump(_) => None,
         }
     }
 

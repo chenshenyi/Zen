@@ -1,10 +1,12 @@
 //! 閱讀畫面：點左三分之一往前翻、右三分之一往後翻、中間叫出上方列（返回、書籤、手寫）與下方的
-//! 進度條（點一下跳過去）和分頁列（目錄、顯示調整、燈光調整、旋轉）。
+//! 進度條（點一下或滑過去跳到那裡）和分頁列（目錄、顯示調整、燈光調整、旋轉、跳轉）。
+//! 跳轉標記（讀譜用）見 `jumps`：頁尾的按鈕點了跳到另一頁。
 //! 翻頁用灰階局部更新，每翻幾頁（設定）全畫面閃一次清殘影；每次翻頁都存進度。
 
 pub mod contents;
 pub mod document;
 pub mod epub;
+mod jumps;
 pub mod pdf;
 #[cfg(test)]
 mod tests;
@@ -12,13 +14,14 @@ mod tests;
 use contents::Contents;
 use document::{Document, Inked, Pen};
 use epub::EpubDocument;
+use jumps::{Naming, button_row};
 use pdf::PdfDocument;
 
 use crate::app::{Action, Command, Context, Refresh, Screen};
 use crate::base::geometry::{Point, Rect};
 use crate::base::log::warn;
 use crate::base::numeric::{quotient, round};
-use crate::data::library::{Book, Kind, Progress};
+use crate::data::library::{Book, Kind, Position, Progress};
 use crate::document::epub::Epub;
 use crate::document::pdf::PdfFile;
 use crate::input::Button;
@@ -38,6 +41,8 @@ use crate::ui::widgets::text::{Align, label};
 const FOOTER: i32 = 84;
 /// 頁面上方的留白
 const TOP_MARGIN: i32 = 72;
+/// 標記模式的上方列
+const MARKING_TITLE: &str = "翻到要跳去的地方";
 /// 手寫模式時頁尾左邊的提示
 const HANDWRITING_HINT: &str = "手寫模式：觸控關閉，按翻頁鍵結束";
 
@@ -51,6 +56,12 @@ enum Target {
     Display,
     Light,
     Rotate,
+    /// 進入標記模式；標記模式的分頁列：確認、取消
+    Jumps,
+    ConfirmMark,
+    CancelMark,
+    /// 頁尾的跳轉標記（第幾個）
+    Jump(usize),
 }
 
 #[derive(Debug)]
@@ -69,6 +80,10 @@ pub struct Reader {
     /// 進度條的軌道（點的位置換成比例）
     track: Rect,
     hits: Hits<Target>,
+    /// 標記模式：標記要放的那頁（翻去選要跳到哪裡，確認或取消後回來）
+    marking: Option<Position>,
+    /// 正在選名稱的標記
+    naming: Option<Naming>,
 }
 
 /// 打開書庫裡的書
@@ -94,6 +109,8 @@ pub fn open(id: &str, context: &Context) -> Result<Reader, String> {
         screen: Rect::default(),
         track: Rect::default(),
         hits: Hits::default(),
+        marking: None,
+        naming: None,
     };
     if let Some(position) = reader.progress.position {
         reader.document.go_to(position, Rect::default(), context);
@@ -101,6 +118,7 @@ pub fn open(id: &str, context: &Context) -> Result<Reader, String> {
     Ok(reader)
 }
 
+#[expect(clippy::multiple_inherent_impl, reason = "跳轉標記的方法在 jumps.rs，這個檔才不會超過 400 行")]
 impl Reader {
     fn frame(&self, context: &Context) -> Rect {
         if self.document.full_bleed() {
@@ -131,7 +149,8 @@ impl Reader {
         if !self.document.turn(forward, frame, context) {
             return Vec::new();
         }
-        self.chrome = false;
+        // 標記模式翻頁是在找要跳去的地方，上下列留著
+        self.chrome = self.marking.is_some();
         self.save(context);
         self.turns += 1;
         let every = context.settings.full_refresh_every;
@@ -152,6 +171,9 @@ impl Reader {
     fn tap(&mut self, target: Target, point: Point, context: &mut Context) -> Vec<Command> {
         match target {
             Target::Back => {
+                if self.marking.is_some() {
+                    return self.cancel_marking(context);
+                }
                 self.save(context);
                 vec![Command::Pop]
             }
@@ -187,10 +209,14 @@ impl Reader {
                 vec![Command::Act(Action::ShowLight)]
             }
             Target::Rotate => vec![Command::Act(Action::Rotate)],
+            Target::Jumps => self.start_marking(),
+            Target::ConfirmMark => self.confirm_mark(),
+            Target::CancelMark => self.cancel_marking(context),
+            Target::Jump(index) => self.jump(index, context),
         }
     }
 
-    fn draw_footer(&self, canvas: &mut Canvas, context: &Context) {
+    fn draw_footer(&mut self, canvas: &mut Canvas, context: &Context) {
         let margin = context.settings.margin;
         let footer = Rect::new(
             self.screen.left + margin,
@@ -204,6 +230,10 @@ impl Reader {
         let left = footer.split_right(width + margin).0;
         if context.handwriting {
             label(canvas, &context.font, HANDWRITING_HINT, left, (SMALL_SIZE, BLACK, Align::Left));
+            return;
+        }
+        let row = button_row(Rect::new(left.left, self.screen.bottom - FOOTER, left.right, self.screen.bottom), FOOTER);
+        if self.draw_jumps(canvas, context, row) {
             return;
         }
         let chapter = self.document.current_entry().and_then(|at| self.document.contents().into_iter().nth(at));
@@ -231,21 +261,28 @@ impl Screen for Reader {
             if self.document.inks() {
                 buttons.push((Icon::Pen, Target::Handwriting));
             }
+            let marking = self.marking.is_some();
+            let (title, buttons) = if marking { (MARKING_TITLE, Vec::new()) } else { (self.title.as_str(), buttons) };
             let bar = self.screen.split_top(BAR_HEIGHT).0;
-            top_bar(canvas, context, bar, (Some(Target::Back), &self.title), &buttons, &mut self.hits);
+            top_bar(canvas, context, bar, (Some(Target::Back), title), &buttons, &mut self.hits);
             let (rest, tabs) = self.screen.split_bottom(BAR_HEIGHT);
             let progress = rest.split_bottom(BAR_HEIGHT).1;
             let fraction = self.document.fraction();
             let percent = format!("{}%", round((fraction * 100.0).clamp(0.0, 100.0).floor()));
             let shown = (fraction, percent.as_str());
             self.track = progress_bar(canvas, context, progress, shown, Target::Progress, &mut self.hits);
-            let tabs_list = [
-                (Icon::Contents, "目錄", Target::Contents),
-                (Icon::TextSize, "顯示調整", Target::Display),
-                (Icon::Light, "燈光調整", Target::Light),
-                (Icon::Rotate, "旋轉", Target::Rotate),
-            ];
-            tab_bar(canvas, context, tabs, &tabs_list, &mut self.hits);
+            let tabs_list: &[(Icon, &str, Target)] = if marking {
+                &[(Icon::Close, "取消", Target::CancelMark), (Icon::Jump, "確認標記", Target::ConfirmMark)]
+            } else {
+                &[
+                    (Icon::Contents, "目錄", Target::Contents),
+                    (Icon::TextSize, "顯示調整", Target::Display),
+                    (Icon::Light, "燈光調整", Target::Light),
+                    (Icon::Rotate, "旋轉", Target::Rotate),
+                    (Icon::Jump, "跳轉", Target::Jumps),
+                ]
+            };
+            tab_bar(canvas, context, tabs, tabs_list, &mut self.hits);
         }
     }
 
@@ -260,18 +297,34 @@ impl Screen for Reader {
                     if let Some((_, target)) = self.hits.find(point) {
                         return self.tap(target, point, context);
                     }
-                    self.chrome = false;
-                    return vec![Command::Redraw(Refresh::Partial)];
+                    if self.marking.is_none() {
+                        self.chrome = false;
+                        return vec![Command::Redraw(Refresh::Partial)];
+                    }
+                } else if let Some((_, Target::Jump(index))) = self.hits.find(point) {
+                    return self.jump(index, context);
                 }
                 let third = quotient(self.screen.width(), 3);
                 if point.x < self.screen.left + third {
                     self.turn(false, context)
                 } else if point.x >= self.screen.right - third {
                     self.turn(true, context)
+                } else if self.chrome {
+                    Vec::new()
                 } else {
                     self.chrome = true;
                     vec![Command::Redraw(Refresh::Partial)]
                 }
+            }
+            Gesture::Hold(point) => match self.hits.find(point) {
+                Some((rect, Target::Jump(index))) if !self.chrome => self.jump_menu(index, rect),
+                _ => Vec::new(),
+            },
+            // 從進度條開始滑：放開的地方就是要跳去的位置
+            Gesture::Swipe { start, end, .. }
+                if self.chrome && matches!(self.hits.find(start), Some((_, Target::Progress))) =>
+            {
+                self.tap(Target::Progress, end, context)
             }
             Gesture::Swipe { direction: Direction::Left, .. }
             | Gesture::Button { button: Button::Forward, pressed: false } => self.turn(true, context),
@@ -290,7 +343,7 @@ impl Screen for Reader {
                 self.erasing = pressed;
                 Vec::new()
             }
-            Gesture::Hold(_) | Gesture::Swipe { .. } | Gesture::Button { .. } | Gesture::Orientation(_) => Vec::new(),
+            Gesture::Swipe { .. } | Gesture::Button { .. } | Gesture::Orientation(_) => Vec::new(),
         }
     }
 
@@ -312,6 +365,9 @@ impl Screen for Reader {
             }
             Action::ShowLight => vec![Command::Push(Box::new(LightDialog::default()))],
             Action::ShowDisplay => vec![Command::Push(Box::new(DisplayDialog::new(!self.document.full_bleed())))],
+            Action::NameJump(name) => self.name_jump(name, context),
+            Action::RenameJump(index) => self.rename_jump(index),
+            Action::DeleteJump(index) => self.delete_jump(index, context),
             Action::Sort(_)
             | Action::ShowFilter
             | Action::PickFilterField(_)

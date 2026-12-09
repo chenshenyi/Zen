@@ -206,6 +206,9 @@ impl Screen for Home {
             | Action::ShowContents
             | Action::GoToEntry(_)
             | Action::ShowDisplay
+            | Action::NameJump(_)
+            | Action::RenameJump(_)
+            | Action::DeleteJump(_)
             | Action::Handwriting => Vec::new(),
         }
     }

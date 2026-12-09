@@ -24,7 +24,7 @@ Zen 寫檔一律經 `base::storage::write_atomically`：同一個資料夾寫暫
 | `library.json` | Zen Management；Zen 只讀 | 自訂欄位的定義與每本書的值（下面） |
 | `settings.toml` | Zen 與 Zen Management | 設定（下表）；USB 連線時 Zen 沒在跑，兩邊不會同時寫 |
 | `screensaver/` | Zen Management（或手動複製）；Zen 只讀 | 螢幕保護圖：PNG、JPEG（以「.」開頭的略過）。休眠時依時間挑一張、等比例放進整個畫面；沒有圖時畫「Zen 休眠中」 |
-| `progress/<識別碼>.json` | Zen | 每本書的閱讀進度與書籤 |
+| `progress/<識別碼>.json` | Zen | 每本書的閱讀進度、書籤與跳轉標記 |
 | `ink/<識別碼>.json` | Zen | 每本 PDF 的筆跡 |
 | `scan.json` | Zen | 書檔的路徑、大小、修改時間與識別碼，沒變的檔不重算識別碼 |
 | `zen.log` | `zen.sh` | 這次執行的紀錄；上一次的改名成 `zen.log.old` |
@@ -94,12 +94,14 @@ Zen 寫檔一律經 `base::storage::write_atomically`：同一個資料夾寫暫
 
 ```json
 {"position": {"type": "text", "chapter": 1, "offset": 532}, "fraction": 0.41, "opened": 1800000000, "finished": false,
- "bookmarks": [{"type": "page", "page": 3}]}
+ "bookmarks": [{"type": "page", "page": 3}],
+ "jumps": [{"from": {"type": "page", "page": 4}, "to": {"type": "page", "page": 1}, "name": "反覆"}]}
 ```
 
 - 位置是 `{"type": "page", "page": n}`（PDF，從 0 開始）或 `{"type": "text", "chapter": c, "offset": o}`
   （EPUB：書脊第 `c` 份文件、排版前文字的第 `o` 個字元），所以換字級後仍停在同一段。
 - `fraction` 是讀到全書的比例，給書庫顯示；`opened` 是最後一次打開的時間。
+- `jumps` 是跳轉標記：在 `from` 那頁的頁尾顯示 `name` 按鈕，點了跳到 `to`；沒有這個鍵時是空的。
 
 ## ink/&lt;識別碼&gt;.json
 
