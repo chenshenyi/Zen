@@ -63,6 +63,17 @@ usb_online() {
     [ "$(cat /sys/class/power_supply/*/status 2>/dev/null | head -n 1)" != Discharging ]
 }
 
+# 連續幾秒沒有 USB 電源才算拔線
+UNPLUGGED_CHECKS=3
+
+# 各電源的 type、online、status（記錄斷線的原因）
+supplies() {
+    for supply in /sys/class/power_supply/*; do
+        printf '%s %s online=%s status=%s　' "${supply##*/}" "$(cat "$supply/type" 2>/dev/null)" \
+            "$(cat "$supply/online" 2>/dev/null)" "$(cat "$supply/status" 2>/dev/null)"
+    done
+}
+
 # 印出開著 /mnt/onboard 上的檔案（或工作目錄在那裡）的行程，卸載失敗時找原因
 holders() {
     for link in /proc/[0-9]*/fd/* /proc/[0-9]*/cwd; do
@@ -136,14 +147,22 @@ share_usb() {
         # 等電腦退出（LUN 的 file 變空）或拔線
         sleep 3
         lun=$(find /sys/devices -path '*/lun*/file' 2>/dev/null | head -n 1)
-        echo "zen.sh：已連線；LUN $lun"
+        echo "zen.sh：已連線（$(date '+%H:%M:%S')）；LUN $lun；$(supplies)"
+        # 電源的 online 偶爾會短暫變 0（充電狀態切換時），連續 UNPLUGGED_CHECKS 次才算拔線
+        offline=0
         while :; do
-            if ! usb_online; then
-                echo "zen.sh：拔線"
-                break
+            if usb_online; then
+                [ "$offline" -gt 0 ] && echo "zen.sh：USB 電源短暫離線 $offline 秒（$(date '+%H:%M:%S')），繼續連線"
+                offline=0
+            else
+                offline=$((offline + 1))
+                if [ "$offline" -ge "$UNPLUGGED_CHECKS" ]; then
+                    echo "zen.sh：拔線（$(date '+%H:%M:%S')）；$(supplies)"
+                    break
+                fi
             fi
             if [ -n "$lun" ] && [ -z "$(cat "$lun" 2>/dev/null)" ]; then
-                echo "zen.sh：電腦退出了"
+                echo "zen.sh：電腦退出了（$(date '+%H:%M:%S')）；$(supplies)"
                 break
             fi
             sleep 1

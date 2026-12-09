@@ -131,5 +131,6 @@ Zen 執行時 Nickel 已經停掉，沒有人把儲存空間交給電腦，Zen �
      有 `g_mass_storage.ko` 就用它，參數 `file=<裝置> stall=0 removable=1 idVendor=0x2237 idProduct=0x4231 iManufacturer=Kobo iProduct=eReader-<韌體版本> iSerialNumber=<序號>`；
      否則用 `usb/gadget/g_file_storage.ko`（同一層有 `arcotg_udc.ko` 時先載入、等 2 秒），參數名稱是 `vendor`、`product`、`vendor_id`、`product_id`、`SN`。
      0x2237 是 Kobo 的 USB 廠商 ID，0x4231 是 Sage 的產品 ID。
-  5. 等到拔線（`online` 變 `0`）或電腦退出（gadget 的 `lun*/file` 變成空的）；`rmmod` 模組。
+  5. 等到拔線（`online` 連續 3 秒是 `0`：充電狀態切換時可能短暫變 `0`）或電腦退出（gadget 的 `lun*/file` 變成空的）；`rmmod` 模組。
+     連線、斷線與短暫離線都記下時間與各電源的 `type`／`online`／`status`。
   6. `dosfsck -a -w <裝置>`（失敗再跑一次），用原本的選項掛回 `/mnt/onboard`；掛不回來就重新開機。輸出接回記錄檔，再開 Zen。
