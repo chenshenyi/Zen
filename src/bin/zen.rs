@@ -22,9 +22,6 @@ fn run() -> Result<(), String> {
     use zen::ui::overlays::usb::{self, UsbPrompt};
     use zen::ui::sleep;
 
-    /// 沒有輸入時多久醒來一次（更新時鐘與電量）
-    const TICK: Duration = Duration::from_secs(20);
-
     let executable = env::current_exe().map_err(|error| format!("找不到執行檔的位置：{error}"))?;
     let home = executable.parent().ok_or("執行檔沒有上層資料夾")?.to_path_buf();
     let font = Font::load(&home.join("fonts").join("Iansui-Regular.ttf"))?;
@@ -45,7 +42,8 @@ fn run() -> Result<(), String> {
         if let Some(outcome) = app.outcome() {
             break outcome;
         }
-        let batch = app.platform().next_batch(TICK);
+        // 沒有輸入時只在時鐘換分鐘或該休眠時醒來（`App::next_wake`）
+        let batch = app.platform().next_batch(Duration::from_secs_f64(app.next_wake()));
         if batch.is_empty() {
             app.tick();
         } else {

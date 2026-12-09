@@ -36,6 +36,10 @@ pub const TAP_INTERVAL: Seconds = 0.25;
 
 /// 手寫筆最後一次碰到螢幕後這麼久（秒）內的觸控丟掉：寫字時手掌壓在螢幕上不會翻頁、叫出選單
 pub const PALM_GUARD: Seconds = 0.6;
+/// 換分鐘後多等多久才醒來（秒），確保醒來時時鐘已經換了
+const MINUTE_MARGIN: Seconds = 0.5;
+/// 兩次醒來至少隔多久（秒）
+const MIN_WAKE: Seconds = 1.0;
 
 /// 直接畫在畫布上的整頁（休眠畫面）
 pub type Painter = fn(&mut Canvas, &Context);
@@ -260,6 +264,23 @@ impl<P: Platform> App<P> {
         self.platform.set_handwriting(on);
         self.recognizer = Recognizer::default();
         self.redraw(Refresh::Partial);
+    }
+
+    /// 沒有輸入時下一次要醒來的時間（秒）：時鐘換分鐘的時候（狀態列的時鐘只到分），或該自動休眠的時候，取早的。
+    /// 中間沒有別的事要做，不用定時醒來
+    #[must_use]
+    pub fn next_wake(&self) -> f64 {
+        let now = self.platform.now();
+        // 過了整分再多等一點，醒來時時鐘一定已經換了
+        let minute = 60.0 - now.rem_euclid(60.0) + MINUTE_MARGIN;
+        let minutes = self.context.settings.sleep_after;
+        let asking = self.stack.last().is_some_and(|screen| screen.closes_on_unplug());
+        let sleep = if minutes > 0 && !asking {
+            f64::from(minutes).mul_add(60.0, self.last_input - now)
+        } else {
+            f64::INFINITY
+        };
+        minute.min(sleep).max(MIN_WAKE)
     }
 
     /// 定時呼叫：沒操作超過設定的時間就休眠（問要不要連線到電腦時不睡）；時鐘或電量變了就重畫狀態列

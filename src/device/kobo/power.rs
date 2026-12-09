@@ -121,14 +121,27 @@ pub fn finish_suspend(light: Light) {
 }
 
 /// 手寫模式時驅動的影像處理執行緒會佔滿一個核心，至少要兩個核心在線上才不會拖慢輸入（docs/hardware.md「手寫模式」）。
-/// 第二個核心關著就打開；結果寫進記錄檔
-pub fn online_second_core() {
+/// 第二個核心關著就打開，回傳有沒有打開（結束手寫模式時用 `offline_second_core` 關回去，閒著時少一個核心耗電）；結果寫進記錄檔
+#[must_use]
+pub fn online_second_core() -> bool {
     let before = fs::read_to_string(CPUS_ONLINE).unwrap_or_default();
-    if fs::read_to_string(SECOND_CORE).is_ok_and(|value| value.trim() == "0")
-        && let Err(error) = fs::write(SECOND_CORE, b"1")
-    {
-        warn(&format!("打不開第二個核心：{error}"));
+    let mut opened = false;
+    if fs::read_to_string(SECOND_CORE).is_ok_and(|value| value.trim() == "0") {
+        match fs::write(SECOND_CORE, b"1") {
+            Ok(()) => opened = true,
+            Err(error) => warn(&format!("打不開第二個核心：{error}")),
+        }
     }
     let after = fs::read_to_string(CPUS_ONLINE).unwrap_or_default();
     warn(&format!("在線上的核心：{} → {}", before.trim(), after.trim()));
+    opened
+}
+
+/// 把 `online_second_core` 打開的第二個核心關回去
+pub fn offline_second_core() {
+    if let Err(error) = fs::write(SECOND_CORE, b"0") {
+        warn(&format!("關不了第二個核心：{error}"));
+    }
+    let after = fs::read_to_string(CPUS_ONLINE).unwrap_or_default();
+    warn(&format!("在線上的核心：{}", after.trim()));
 }

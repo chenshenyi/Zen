@@ -1,4 +1,4 @@
-//! App 的定時工作：沒操作一段時間自動休眠。
+//! App 的定時工作：沒操作一段時間自動休眠、沒有輸入時什麼時候醒來。
 
 use std::path::Path;
 
@@ -31,4 +31,19 @@ fn it_sleeps_after_the_set_minutes_without_input() {
     let mut never = started(root, 0);
     run(&mut never, "wait 100000\n", root).unwrap();
     assert_eq!(never.platform().suspended, 0, "0 是不自動休眠");
+}
+
+#[test]
+fn wakes_only_when_the_clock_changes_or_sleep_is_due() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let mut app = started(root, 10);
+    run(&mut app, "wait 15\n", root).unwrap();
+    assert!((app.next_wake() - 45.5).abs() < 1e-6, "到下一個整分：{}", app.next_wake());
+    let mut soon = started(root, 1);
+    run(&mut soon, "wait 50\ntap 700 1000\nwait 50\n", root).unwrap();
+    let wake = soon.next_wake();
+    assert!((wake - 10.0).abs() < 0.3, "休眠（點了之後一分鐘）比下一個整分早：{wake}");
+    let never = started(root, 0);
+    assert!(never.next_wake() <= 60.5, "不自動休眠時只看時鐘");
 }

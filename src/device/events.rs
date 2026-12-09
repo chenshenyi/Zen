@@ -178,6 +178,12 @@ impl Touches {
         }
     }
 
+    /// 有還沒定案的筆（抬起後等著看會不會接回）：讀輸入的執行緒要定時醒來 `flush`；沒有時就一直等到有輸入
+    #[must_use]
+    pub const fn waiting(&self) -> bool {
+        self.pending_pen_up.is_some()
+    }
+
     /// 時間到了還沒接回的筆，送出「抬起」
     pub fn flush(&mut self, now: Seconds, output: &mut Vec<Input>) {
         if let Some((point, time)) = self.pending_pen_up
@@ -249,6 +255,12 @@ fn emit_pen(
         }
         Phase::Move => output.push(Input::Pen { phase, point, pressure, time }),
     }
+}
+
+/// uevent 的內容是以 0 分隔的「動作@路徑」與 `鍵=值`；電源（`SUBSYSTEM=power_supply`）的才算
+#[must_use]
+pub fn is_power_event(message: &[u8]) -> bool {
+    message.split(|byte| *byte == 0).any(|part| part == b"SUBSYSTEM=power_supply")
 }
 
 /// USB 電源的 `online`：0 是沒接；Sage 接電腦時是 2（2026-12-09 記錄檔），不能只認 1
@@ -434,5 +446,13 @@ mod tests {
         assert!(matches!(press(116, 0), Some(Input::Button { button: Button::Power, pressed: false, .. })));
         assert_eq!(press(194, 2), None);
         assert!(matches!(key(event(EV_KEY, 194, 1, 0.0), true), Some(Input::Button { button: Button::Backward, .. })));
+    }
+
+    #[test]
+    fn only_power_supply_uevents_count() {
+        let power = b"change@/devices/platform/charger/power_supply/usb\0ACTION=change\0SUBSYSTEM=power_supply\0POWER_SUPPLY_ONLINE=2\0";
+        assert!(is_power_event(power));
+        let other = b"add@/devices/virtual/block/loop0\0ACTION=add\0SUBSYSTEM=block\0";
+        assert!(!is_power_event(other));
     }
 }

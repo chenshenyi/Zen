@@ -62,6 +62,13 @@ wpa_cli -i "$INTERFACE" terminate
 ifconfig "$INTERFACE" down
 [ -e /dev/wmtWifi ] && echo 0 >/dev/wmtWifi
 
+# 停掉 Nickel 之後還在跑的程式（不含核心執行緒：它們的 cmdline 是空的）與 CPU 的狀態，給省電的檢查用
+remaining=$(for process in /proc/[0-9]*; do
+    tr -d '\0' <"$process/cmdline" 2>/dev/null | grep -q . && cat "$process/comm" 2>/dev/null
+done | sort | uniq -c | awk '{ printf "%s%s×%s", (NR > 1 ? "、" : ""), $2, $1 }')
+echo "zen.sh：還在跑的程式：$remaining"
+echo "zen.sh：CPU：線上 $(cat /sys/devices/system/cpu/online 2>/dev/null)，調速 $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null)，$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null) kHz"
+
 # 連線到電腦期間的輸出先寫在這裡，掛回 /mnt/onboard 後接到記錄檔後面
 usb_log=/tmp/zen-usb.log
 

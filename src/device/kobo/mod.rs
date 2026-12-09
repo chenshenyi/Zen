@@ -6,6 +6,7 @@ pub mod power;
 pub mod usb;
 
 use std::cell::Cell;
+use std::mem;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -47,6 +48,8 @@ pub struct Kobo {
     inputs: Receiver<Input>,
     /// 驅動的手寫模式開著
     handwriting: bool,
+    /// 第二個核心是進入手寫模式時打開的（結束時關回去）
+    opened_core: bool,
     /// 醒來時丟掉的輸入裡留下來的接上電腦（醒來後要問要不要連線）
     kept: Cell<Option<Input>>,
 }
@@ -65,7 +68,15 @@ impl Kobo {
         let (sender, inputs) = mpsc::channel();
         input::spawn(&sender, &rotation, (signed(display.width), signed(display.height)));
         usb::spawn(&sender);
-        Ok(Self { display, rotation, light: Light::default(), inputs, handwriting: false, kept: Cell::new(None) })
+        Ok(Self {
+            display,
+            rotation,
+            light: Light::default(),
+            inputs,
+            handwriting: false,
+            opened_core: false,
+            kept: Cell::new(None),
+        })
     }
 
     /// 醒來後一小段時間內的輸入都丟掉，回傳其中有沒有使用者叫醒的動作；叫醒的電源鍵還按著就等它放開
@@ -141,10 +152,14 @@ impl Platform for Kobo {
             return;
         }
         if on {
-            power::online_second_core();
+            self.opened_core = power::online_second_core();
         }
         self.display.set_handwriting(on);
         self.handwriting = on;
+        // 驅動在手寫模式關掉後才不需要第二個核心
+        if !on && mem::take(&mut self.opened_core) {
+            power::offline_second_core();
+        }
         warn(if on { "手寫模式：開" } else { "手寫模式：關" });
     }
 

@@ -36,7 +36,7 @@ const LOGGED_EVENTS: usize = 20;
 const LOGGED_PEN_EVENTS: usize = 80;
 const TOOL_TYPE: u16 = 0x37;
 const TOOL_PEN: i32 = 1;
-/// 觸控執行緒最久等多久醒來一次（毫秒）
+/// 筆抬起、等著看會不會接回時，觸控執行緒多久醒來一次（毫秒）；其他時候一直等到有輸入
 const WAKE_MILLISECONDS: i32 = 100;
 
 /// 開好的輸入裝置與記錄檔用的名稱
@@ -86,7 +86,7 @@ fn now() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |duration| duration.as_secs_f64())
 }
 
-/// 等裝置有資料，最多 `milliseconds`；回傳有沒有資料
+/// 等裝置有資料，最多 `milliseconds`（-1 是一直等）；回傳有沒有資料
 #[expect(unsafe_code, reason = "poll 是 C 介面")]
 fn wait_readable(file: &File, milliseconds: i32) -> bool {
     let mut descriptor = libc::pollfd { fd: file.as_raw_fd(), events: libc::POLLIN, revents: 0 };
@@ -126,7 +126,9 @@ pub fn spawn(sender: &Sender<Input>, rotation: &Arc<AtomicU8>, portrait: (i32, i
             // 還要記幾筆筆的原始事件；筆出現之前是 None
             let mut pen_left: Option<usize> = None;
             loop {
-                if wait_readable(&file, WAKE_MILLISECONDS) {
+                // 沒有等著定案的筆時一直等（-1），不定時醒來：閒著時這條執行緒不耗電
+                let wait = if touches.waiting() { WAKE_MILLISECONDS } else { -1 };
+                if wait_readable(&file, wait) {
                     let Some(event) = read_event(&mut file) else {
                         warn("觸控面板讀不到資料，停止讀取");
                         break;
