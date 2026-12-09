@@ -12,6 +12,8 @@ mod filter;
 pub use filter::Filter;
 
 pub const FILE_NAME: &str = "settings.toml";
+/// 格式錯誤的設定檔改名成這個留著（見 `Settings::load`）
+pub const BROKEN_FILE_NAME: &str = "settings.toml.bad";
 
 /// 書庫依什麼排序
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -169,12 +171,22 @@ pub const PEN_WIDTHS: [f32; 5] = [2.0, 3.0, 4.0, 6.0, 9.0];
 impl Settings {
     /// 讀設定；檔案不存在時用預設值
     ///
+    /// 格式錯誤時把原檔改名成 `settings.toml.bad` 留著：之後存設定會整份重新產生，
+    /// 不改名的話使用者手寫的內容就被預設值蓋掉了。
+    ///
     /// # Errors
     /// 檔案存在但讀不到或格式錯誤時回傳原因
     pub fn load(directory: &Path) -> Result<Self, String> {
         let path = directory.join(FILE_NAME);
         match fs::read_to_string(&path) {
-            Ok(text) => toml::from_str(&text).map_err(|error| format!("{} 格式錯誤：{error}", path.display())),
+            Ok(text) => toml::from_str(&text).map_err(|error| {
+                let kept = directory.join(BROKEN_FILE_NAME);
+                let note = match fs::rename(&path, &kept) {
+                    Ok(()) => format!("原檔改名成 {}", kept.display()),
+                    Err(rename) => format!("原檔改名失敗（{rename}），之後存設定會蓋掉它"),
+                };
+                format!("{} 格式錯誤，先用預設值；{note}：{error}", path.display())
+            }),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(Self::default()),
             Err(error) => Err(format!("讀不到 {}：{error}", path.display())),
         }
@@ -206,6 +218,19 @@ mod tests {
         settings.filter.toggle("作者", "某某");
         settings.save(directory).unwrap();
         assert_eq!(Settings::load(directory).unwrap(), settings);
+    }
+
+    #[test]
+    fn broken_file_is_kept_aside_instead_of_overwritten() {
+        let temporary = tempfile::tempdir().unwrap();
+        let directory = temporary.path();
+        let broken = "font-size = \"大\"\n# 自己寫的註解\n";
+        fs::write(directory.join(FILE_NAME), broken).unwrap();
+        let error = Settings::load(directory).unwrap_err();
+        assert!(error.contains(BROKEN_FILE_NAME), "{error}");
+        Settings::default().save(directory).unwrap();
+        assert_eq!(fs::read_to_string(directory.join(BROKEN_FILE_NAME)).unwrap(), broken);
+        assert_eq!(Settings::load(directory).unwrap(), Settings::default());
     }
 
     #[test]
