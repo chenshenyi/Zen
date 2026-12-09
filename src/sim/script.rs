@@ -218,14 +218,13 @@ mod tests {
             run(&mut app, "tap 700 200\nshot open\ndraw 400 600 900 700\nshot drawn\n", temporary.path()).unwrap();
         assert!(report[1].contains("全畫面閃 0 次"), "{report:?}");
         assert!(report[1].contains("更新") && !report[1].contains("1440×"), "筆畫只更新那一塊：{report:?}");
-        let ink = || {
-            fs::read_to_string(
-                Paths::under(temporary.path()).data.join("ink").read_dir().unwrap().next().unwrap().unwrap().path(),
-            )
-            .unwrap()
-        };
-        assert!(ink().contains("points"), "{}", ink());
-        run(&mut app, "erase 650 650 650 650\n", temporary.path()).unwrap();
+        let folder = Paths::under(temporary.path()).data.join("ink");
+        let ink = || fs::read_to_string(folder.read_dir().unwrap().next().unwrap().unwrap().path()).unwrap();
+        let written = || folder.read_dir().is_ok_and(|mut entries| entries.next().is_some());
+        assert!(!written(), "抬筆時不寫檔");
+        run(&mut app, "wait 6\n", temporary.path()).unwrap();
+        assert!(ink().contains("points"), "停手幾秒後寫檔：{}", ink());
+        run(&mut app, "erase 650 650 650 650\nwait 6\n", temporary.path()).unwrap();
         assert!(!ink().contains("points"), "擦掉了：{}", ink());
     }
 

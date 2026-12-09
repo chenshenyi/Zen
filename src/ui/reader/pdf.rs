@@ -41,6 +41,8 @@ pub struct PdfDocument {
     /// 目前這頁畫在螢幕上的位置
     placed: Rect,
     ink: Ink,
+    /// 筆跡改過、還沒寫檔
+    ink_unsaved: bool,
     /// 正在寫的一筆：筆畫、上一個點、到目前畫過的範圍
     stroke: Option<(Stroke, Point, Rect)>,
     /// 大綱（目錄）
@@ -78,6 +80,7 @@ impl PdfDocument {
             pending: None,
             placed: Rect::default(),
             ink: Ink::load(&context.paths.data, id),
+            ink_unsaved: false,
             stroke: None,
             outline,
         })
@@ -157,10 +160,9 @@ impl PdfDocument {
         }
     }
 
-    fn save_ink(&self) {
-        if let Err(error) = self.ink.save(&self.data, &self.id) {
-            warn(&format!("存不了筆跡：{error}"));
-        }
+    /// 筆跡改了：先記著，閒下來再寫檔（`Document::persist`），抬筆後的灰階更新不用等寫檔
+    const fn save_ink(&mut self) {
+        self.ink_unsaved = true;
     }
 }
 
@@ -249,6 +251,20 @@ impl Document for PdfDocument {
 
     fn inks(&self) -> bool {
         true
+    }
+
+    fn unsaved(&self) -> bool {
+        self.ink_unsaved
+    }
+
+    fn persist(&mut self) {
+        if !self.ink_unsaved {
+            return;
+        }
+        self.ink_unsaved = false;
+        if let Err(error) = self.ink.save(&self.data, &self.id) {
+            warn(&format!("存不了筆跡：{error}"));
+        }
     }
 
     fn pen(&mut self, pen: Pen, canvas: &mut Canvas, context: &Context) -> Inked {

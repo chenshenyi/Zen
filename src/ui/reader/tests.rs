@@ -114,3 +114,29 @@ fn the_tab_bar_follows_the_settings_and_flip_turns_upside_down() {
     run(&mut app, "tap 360 1854\n", root).unwrap();
     assert_eq!(app.context().settings.rotation, 0, "再翻一次轉回來");
 }
+
+#[test]
+fn progress_is_written_after_a_pause_or_when_leaving_the_book() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let mut app = reading(root);
+    let folder = Paths::under(root).data.join("progress");
+    let saved = || {
+        let file = folder.read_dir().ok()?.next()?.ok()?.path();
+        let value = serde_json::from_slice::<serde_json::Value>(&fs::read(file).ok()?).ok()?;
+        // 存的是 f32：比較印出來的文字（f32 與讀回來的 f64 印出來一樣）
+        value.get("fraction")?.as_f64().map(|number| format!("{number}"))
+    };
+    let shown = |fraction: f32| Some(format!("{fraction}"));
+    run(&mut app, "wait 6\n", root).unwrap();
+    let before = saved();
+    // 收起上下列再翻兩頁：書庫的進度馬上變，檔案還沒寫
+    run(&mut app, "tap 720 900\ntap 1300 1000\ntap 1300 1000\n", root).unwrap();
+    let turned = shown(fraction(&app));
+    assert_ne!(saved(), turned, "翻頁時不寫檔");
+    run(&mut app, "wait 6\n", root).unwrap();
+    assert_eq!(saved(), turned, "停手幾秒後寫檔");
+    assert_ne!(before, saved());
+    run(&mut app, "tap 1300 1000\ntap 720 900\ntap 66 66\n", root).unwrap();
+    assert_eq!(saved(), shown(fraction(&app)), "回書庫時寫檔");
+}

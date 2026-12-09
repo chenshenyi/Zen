@@ -100,6 +100,15 @@ pub trait Screen: fmt::Debug {
         false
     }
 
+    /// 有還沒寫進檔案的改動（閱讀進度、筆跡）。寫檔（暫存檔、fsync、rename）在 FAT 上慢，不在翻頁、抬筆時做；
+    /// App 閒下來幾秒、休眠、離開、關掉這個畫面時呼叫 `persist`
+    fn unsaved(&self) -> bool {
+        false
+    }
+
+    /// 把還沒寫的改動寫進檔案
+    fn persist(&mut self, _context: &mut Context) {}
+
     /// 拔掉 USB 線時自動關掉（問要不要連線到電腦的對話框）
     fn closes_on_unplug(&self) -> bool {
         false

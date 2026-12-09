@@ -11,6 +11,8 @@ pub mod pdf;
 #[cfg(test)]
 mod tests;
 
+use std::mem;
+
 use contents::Contents;
 use document::{Document, Inked, Pen};
 use epub::EpubDocument;
@@ -115,6 +117,8 @@ pub struct Reader {
     marking: Option<Position>,
     /// 正在選名稱的標記
     naming: Option<Naming>,
+    /// 進度改過、還沒寫檔（`Screen::persist`）
+    progress_unsaved: bool,
 }
 
 /// 打開書庫裡的書
@@ -142,6 +146,7 @@ pub fn open(id: &str, context: &Context) -> Result<Reader, String> {
         hits: Hits::default(),
         marking: None,
         naming: None,
+        progress_unsaved: false,
     };
     if let Some(position) = reader.progress.position {
         reader.document.go_to(position, Rect::default(), context);
@@ -164,14 +169,13 @@ impl Reader {
         )
     }
 
+    /// 記下目前的進度（書庫馬上看得到）；寫檔等閒下來再做（`Screen::persist`），翻頁不用等寫檔
     fn save(&mut self, context: &mut Context) {
         self.progress.position = Some(self.document.position());
         self.progress.fraction = self.document.fraction();
         self.progress.opened = context.now;
         self.progress.finished = self.progress.finished || self.document.at_end();
-        if let Err(error) = self.progress.save(&context.paths.data, &self.book.id) {
-            warn(&format!("存不了閱讀進度：{error}"));
-        }
+        self.progress_unsaved = true;
         context.library.progress.insert(self.book.id.clone(), self.progress.clone());
     }
 
@@ -276,6 +280,20 @@ impl Reader {
 }
 
 impl Screen for Reader {
+    fn unsaved(&self) -> bool {
+        self.progress_unsaved || self.document.unsaved()
+    }
+
+    fn persist(&mut self, context: &mut Context) {
+        self.document.persist();
+        if !mem::take(&mut self.progress_unsaved) {
+            return;
+        }
+        if let Err(error) = self.progress.save(&context.paths.data, &self.book.id) {
+            warn(&format!("存不了閱讀進度：{error}"));
+        }
+    }
+
     fn idle(&mut self, context: &Context) {
         let frame = self.frame(context);
         self.document.prepare(frame, context);

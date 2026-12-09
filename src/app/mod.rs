@@ -38,6 +38,8 @@ pub const TAP_INTERVAL: Seconds = 0.25;
 pub const PALM_GUARD: Seconds = 0.6;
 /// 換分鐘後多等多久才醒來（秒），確保醒來時時鐘已經換了
 const MINUTE_MARGIN: Seconds = 0.5;
+/// 翻頁、寫字之後停手多久才寫檔（秒）
+const PERSIST_AFTER: Seconds = 5.0;
 /// 兩次醒來至少隔多久（秒）
 const MIN_WAKE: Seconds = 1.0;
 
@@ -223,7 +225,7 @@ impl<P: Platform> App<P> {
         }
         let held = self.power_since.take().map_or(0.0, |since| time - since);
         if held >= EXIT_HOLD {
-            self.outcome = Some(Outcome::Exit);
+            self.finish(Outcome::Exit);
         } else {
             self.suspend();
         }
@@ -266,7 +268,8 @@ impl<P: Platform> App<P> {
         self.redraw(Refresh::Partial);
     }
 
-    /// 沒有輸入時下一次要醒來的時間（秒）：時鐘換分鐘的時候（狀態列的時鐘只到分），或該自動休眠的時候，取早的。
+    /// 沒有輸入時下一次要醒來的時間（秒）：時鐘換分鐘的時候（狀態列的時鐘只到分）、該自動休眠的時候，
+    /// 或有還沒寫的改動時停手幾秒後，取最早的。
     /// 中間沒有別的事要做，不用定時醒來
     #[must_use]
     pub fn next_wake(&self) -> f64 {
@@ -280,11 +283,18 @@ impl<P: Platform> App<P> {
         } else {
             f64::INFINITY
         };
-        minute.min(sleep).max(MIN_WAKE)
+        // 有還沒寫的改動（翻頁、寫字）時，停手 `PERSIST_AFTER` 秒就醒來寫檔：連續翻頁、寫字時不寫
+        let persist = if self.stack.iter().any(|screen| screen.unsaved()) {
+            self.last_input + PERSIST_AFTER - now
+        } else {
+            f64::INFINITY
+        };
+        minute.min(sleep).min(persist).max(MIN_WAKE)
     }
 
-    /// 定時呼叫：沒操作超過設定的時間就休眠（問要不要連線到電腦時不睡）；時鐘或電量變了就重畫狀態列
+    /// 定時呼叫：先寫進還沒寫的改動；沒操作超過設定的時間就休眠（問要不要連線到電腦時不睡）；時鐘或電量變了就重畫狀態列
     pub fn tick(&mut self) {
+        self.persist();
         let minutes = self.context.settings.sleep_after;
         let asking = self.stack.last().is_some_and(|screen| screen.closes_on_unplug());
         if minutes > 0 && !asking && self.platform.now() - self.last_input >= f64::from(minutes) * 60.0 {
@@ -309,8 +319,10 @@ impl<P: Platform> App<P> {
                 Command::Pop => {
                     // 關掉整頁的畫面（例如看完書回書庫）整個畫面都換了，閃一次清殘影
                     let whole = self.stack.len() > 1 && self.stack.last().is_some_and(|screen| !screen.is_overlay());
-                    if self.stack.len() > 1 {
-                        self.stack.pop();
+                    if self.stack.len() > 1
+                        && let Some(mut closed) = self.stack.pop()
+                    {
+                        closed.persist(&mut self.context);
                     }
                     refresh = refresh.max(Some(if whole { Refresh::Full } else { Refresh::Partial }));
                 }
@@ -364,15 +376,15 @@ impl<P: Platform> App<P> {
                 Some(Refresh::Partial)
             }
             Action::Exit => {
-                self.outcome = Some(Outcome::Exit);
+                self.finish(Outcome::Exit);
                 Some(Refresh::Partial)
             }
             Action::Reboot => {
-                self.outcome = Some(Outcome::Reboot);
+                self.finish(Outcome::Reboot);
                 Some(Refresh::Partial)
             }
             Action::ShareUsb => {
-                self.outcome = Some(Outcome::ShareUsb);
+                self.finish(Outcome::ShareUsb);
                 Some(Refresh::Partial)
             }
             Action::Handwriting => {
@@ -395,7 +407,23 @@ impl<P: Platform> App<P> {
         }
     }
 
+    /// 寫進還沒寫的改動（閱讀進度、筆跡；`Screen::persist`）
+    fn persist(&mut self) {
+        for screen in &mut self.stack {
+            if screen.unsaved() {
+                screen.persist(&mut self.context);
+            }
+        }
+    }
+
+    /// 要離開 Zen（結束、重新開機、連線到電腦）：先寫進還沒寫的改動
+    fn finish(&mut self, outcome: Outcome) {
+        self.persist();
+        self.outcome = Some(outcome);
+    }
+
     fn suspend(&mut self) {
+        self.persist();
         // 休眠前結束手寫模式（醒來是一般模式）
         if self.context.handwriting {
             self.context.handwriting = false;
