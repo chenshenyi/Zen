@@ -9,6 +9,7 @@ pub mod document;
 pub mod epub;
 mod jumps;
 pub mod pdf;
+mod tabs;
 #[cfg(test)]
 mod tests;
 
@@ -19,13 +20,13 @@ use document::{Document, Inked, Pen};
 use epub::EpubDocument;
 use jumps::{Naming, button_row};
 use pdf::PdfDocument;
+use tabs::{Target, configured_tabs};
 
 use crate::app::{Action, Command, Context, Refresh, Screen};
 use crate::base::geometry::{Point, Rect};
 use crate::base::log::warn;
 use crate::base::numeric::{quotient, round};
 use crate::data::library::{Book, Kind, Position, Progress};
-use crate::data::settings::{DEFAULT_TABS, MAX_TABS};
 use crate::document::epub::Epub;
 use crate::document::pdf::PdfFile;
 use crate::input::Button;
@@ -48,56 +49,6 @@ const TOP_MARGIN: i32 = 72;
 const MARKING_TITLE: &str = "翻到要跳去的地方";
 /// 手寫模式時頁尾左邊的提示
 const HANDWRITING_HINT: &str = "手寫模式：觸控關閉，按翻頁鍵結束";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Target {
-    Back,
-    Bookmark,
-    Handwriting,
-    Progress,
-    Contents,
-    Bookmarks,
-    Display,
-    Light,
-    Rotate,
-    Flip,
-    /// 進入標記模式；標記模式的分頁列：確認、取消
-    Jumps,
-    ConfirmMark,
-    CancelMark,
-    /// 頁尾的跳轉標記（第幾個）
-    Jump(usize),
-}
-
-/// 分頁列的一個按鈕
-type Tab = (Icon, &'static str, Target);
-
-const fn tab(name: &str) -> Option<Tab> {
-    Some(match name.as_bytes() {
-        b"contents" => (Icon::Contents, "目錄", Target::Contents),
-        b"bookmarks" => (Icon::BookmarkFilled, "書籤", Target::Bookmarks),
-        b"display" => (Icon::TextSize, "顯示調整", Target::Display),
-        b"light" => (Icon::Light, "燈光調整", Target::Light),
-        b"rotate" => (Icon::Rotate, "旋轉", Target::Rotate),
-        b"flip" => (Icon::Flip, "翻轉", Target::Flip),
-        b"jumps" => (Icon::Jump, "跳轉", Target::Jumps),
-        _ => return None,
-    })
-}
-
-/// 設定裡的分頁列（`tabs`）：不認得的與重複的略過、最多 `MAX_TABS` 個；一個都沒有時用預設
-fn configured_tabs(names: &[String]) -> Vec<Tab> {
-    let mut tabs: Vec<Tab> = Vec::new();
-    for found in names.iter().filter_map(|name| tab(name.trim())) {
-        if tabs.len() < MAX_TABS && !tabs.iter().any(|(_, _, target)| *target == found.2) {
-            tabs.push(found);
-        }
-    }
-    if tabs.is_empty() {
-        return DEFAULT_TABS.iter().filter_map(|name| tab(name)).collect();
-    }
-    tabs
-}
 
 #[derive(Debug)]
 pub struct Reader {
