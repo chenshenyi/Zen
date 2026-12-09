@@ -44,7 +44,7 @@ fn the_progress_bar_jumps_and_the_tabs_rotate_and_adjust_the_display() {
     run(&mut app, "tap 1008 1854\n", root).unwrap();
     assert_eq!(app.context().settings.rotation, 1, "旋轉");
     // 橫式 1920×1440：顯示調整在第二格（各 384 寬）；對話框第一列是字級，「＋」在最右邊
-    run(&mut app, "tap 576 1374\ntap 1806 970\n", root).unwrap();
+    run(&mut app, "tap 576 1374\ntap 1806 838\n", root).unwrap();
     assert!((app.context().settings.font_size - 50.0).abs() < f32::EPSILON, "字級 44 → 50");
     run(&mut app, "tap 960 300\n", root).unwrap();
     let saved = Settings::load(&app.context().paths.config).unwrap();

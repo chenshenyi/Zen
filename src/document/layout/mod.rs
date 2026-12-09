@@ -1,4 +1,5 @@
 //! 排版：段落斷行後依頁高分頁。每頁記下第一個字的位置，換字級後用它找回同一頁。
+//! 行距分兩種：自動換行用行高；換行符（段落結尾、`<br>`）之後另外加段距，頁首不加。
 
 pub mod lines;
 
@@ -21,8 +22,10 @@ const IMAGE_MAX_SCALE: f32 = 3.0;
 pub struct Typography {
     /// 內文字級（像素）
     pub size: f32,
-    /// 行高（字級的倍數）
+    /// 行高（字級的倍數）：同一段自動換行的行與行
     pub line_height: f32,
+    /// 段距（字級的倍數）：換行符之後、下一行之前多空的距離
+    pub paragraph_spacing: f32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -61,9 +64,15 @@ struct Paginator<'a> {
     page: Page,
     started: bool,
     y: i32,
+    /// 上一段結束、下一行之前要加的段距（到了頁首就不加）
+    gap: i32,
 }
 
 impl Paginator<'_> {
+    fn paragraph_gap(&self) -> i32 {
+        round(self.typography.size * self.typography.paragraph_spacing)
+    }
+
     fn body_line(&self) -> i32 {
         round(self.typography.size * self.typography.line_height)
     }
@@ -78,6 +87,7 @@ impl Paginator<'_> {
         }
         self.started = false;
         self.y = self.frame.top;
+        self.gap = 0;
     }
 
     const fn mark(&mut self, offset: u32) {
@@ -98,6 +108,10 @@ impl Paginator<'_> {
             && !style.center
             && !style.preformatted
             && text.chars().next().is_some_and(|first| is_cjk(first) && first != '　');
+        if heading {
+            // 標題前後有自己的空白，不再加段距
+            self.gap = 0;
+        }
         if heading && self.y > self.frame.top {
             // 標題前空一行；剩下的空間放不下標題加兩行內文就換頁
             self.y += self.body_line();
@@ -112,6 +126,9 @@ impl Paginator<'_> {
         for (index, segment) in text.split('\n').enumerate() {
             let indent = if indent_first && index == 0 { size * 2.0 } else { 0.0 };
             for (line_number, line) in break_lines(self.font, segment, size, width, indent).into_iter().enumerate() {
+                if self.y > self.frame.top {
+                    self.y += mem::take(&mut self.gap);
+                }
                 if self.y + line_box > self.frame.bottom {
                     self.new_page();
                 }
@@ -132,6 +149,10 @@ impl Paginator<'_> {
                 self.y += line_box;
             }
             offset += u32::try_from(segment.chars().count()).unwrap_or(0) + 1;
+            // 換行符之後加段距（程式碼之類保留原樣的文字不加）
+            if !heading && !style.preformatted {
+                self.gap = self.paragraph_gap();
+            }
         }
         if heading {
             self.y += quotient(self.body_line(), 2);
@@ -144,6 +165,7 @@ impl Paginator<'_> {
         if width < 1.0 || height < 1.0 {
             return;
         }
+        self.gap = 0;
         if self.started {
             self.y += quotient(self.body_line(), 3);
         }
@@ -164,6 +186,7 @@ impl Paginator<'_> {
     }
 
     fn rule(&mut self, start: u32) {
+        self.gap = 0;
         if self.remaining() < self.body_line() {
             self.new_page();
         }
@@ -185,8 +208,16 @@ pub fn paginate(
     typography: Typography,
     image_size: &dyn Fn(&str) -> Option<(u32, u32)>,
 ) -> Vec<Page> {
-    let mut paginator =
-        Paginator { font, frame, typography, pages: Vec::new(), page: Page::default(), started: false, y: frame.top };
+    let mut paginator = Paginator {
+        font,
+        frame,
+        typography,
+        pages: Vec::new(),
+        page: Page::default(),
+        started: false,
+        y: frame.top,
+        gap: 0,
+    };
     for block in blocks {
         match block {
             Block::Text { style, text, start } => paginator.text(*style, text, *start),
@@ -214,10 +245,33 @@ mod tests {
     use crate::document::epub::content::parse;
 
     static FONT: LazyLock<Font> = LazyLock::new(|| Font::load(Path::new("assets/fonts/Iansui-Regular.ttf")).unwrap());
-    const TYPOGRAPHY: Typography = Typography { size: 40.0, line_height: 1.5 };
+    const TYPOGRAPHY: Typography = Typography { size: 40.0, line_height: 1.5, paragraph_spacing: 0.0 };
 
     fn pages_of(source: &str, frame: Rect) -> Vec<Page> {
         paginate(&parse(source, "a.xhtml").blocks, &FONT, frame, TYPOGRAPHY, &|_| Some((100, 50)))
+    }
+
+    fn line_tops(source: &str, typography: Typography) -> Vec<i32> {
+        let pages =
+            paginate(&parse(source, "a.xhtml").blocks, &FONT, Rect::new(0, 0, 400, 2000), typography, &|_| None);
+        pages[0]
+            .items
+            .iter()
+            .filter_map(|item| if let Item::Text { origin, .. } = item { Some(origin.y) } else { None })
+            .collect()
+    }
+
+    #[test]
+    fn paragraph_spacing_only_follows_line_breaks() {
+        // 第一段會自動換成兩行；第二段用 <br> 分成兩行
+        let source = format!("<p>{}</p><p>甲<br/>乙</p>", "天地玄黃宇宙洪荒天地玄黃宇宙洪荒");
+        let spaced = Typography { paragraph_spacing: 0.5, ..TYPOGRAPHY };
+        let tight = line_tops(&source, TYPOGRAPHY);
+        let loose = line_tops(&source, spaced);
+        let steps = |tops: &[i32]| tops.windows(2).map(|pair| pair[1] - pair[0]).collect::<Vec<_>>();
+        assert_eq!(steps(&tight), [60, 60, 60], "沒有段距時都是行高");
+        assert_eq!(steps(&loose), [60, 80, 80], "自動換行只有行高；段落之間、<br> 之後多 20（0.5 × 40）");
+        assert_eq!(tight[0], loose[0], "頁首不加段距");
     }
 
     #[test]

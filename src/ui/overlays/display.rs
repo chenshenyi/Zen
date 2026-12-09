@@ -1,10 +1,10 @@
-//! 顯示調整：字級、行高、留白（會重排的書才有）與翻幾頁全畫面重刷，每項按加減在固定的幾個值之間換。
+//! 顯示調整：字級、行高、段距、留白（會重排的書才有）與翻幾頁全畫面重刷，每項按加減在固定的幾個值之間換。
 //! 放在畫面下方，改了立刻重畫底下的頁面，關閉時才存設定。
 
 use crate::app::{Action, Command, Context, Refresh, Screen};
 use crate::base::geometry::Rect;
 use crate::base::numeric::{quotient, round, signed};
-use crate::data::settings::{FONT_SIZES, LINE_HEIGHTS, MARGINS, REFRESH_EVERY, Settings};
+use crate::data::settings::{FONT_SIZES, LINE_HEIGHTS, MARGINS, PARAGRAPH_SPACINGS, REFRESH_EVERY, Settings};
 use crate::input::Button;
 use crate::input::gesture::Gesture;
 use crate::render::graphics::Canvas;
@@ -18,6 +18,7 @@ use crate::ui::widgets::text::{Align, icon, label};
 enum Row {
     FontSize,
     LineHeight,
+    ParagraphSpacing,
     Margin,
     Refresh,
 }
@@ -30,11 +31,18 @@ fn nearest(values: impl Iterator<Item = f32>, current: f32) -> usize {
         .map_or(0, |(position, _)| position)
 }
 
+/// 0.25 → "0.25"、1.0 → "1"、0.5 → "0.5"
+fn trim_number(value: f32) -> String {
+    let text = format!("{value:.2}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
 impl Row {
     const fn name(self) -> &'static str {
         match self {
             Self::FontSize => "字級",
             Self::LineHeight => "行高",
+            Self::ParagraphSpacing => "段距",
             Self::Margin => "留白",
             Self::Refresh => "全畫面重刷",
         }
@@ -44,6 +52,7 @@ impl Row {
         match self {
             Self::FontSize => FONT_SIZES.len(),
             Self::LineHeight => LINE_HEIGHTS.len(),
+            Self::ParagraphSpacing => PARAGRAPH_SPACINGS.len(),
             Self::Margin => MARGINS.len(),
             Self::Refresh => REFRESH_EVERY.len(),
         }
@@ -54,6 +63,7 @@ impl Row {
         match self {
             Self::FontSize => nearest(FONT_SIZES.into_iter(), settings.font_size),
             Self::LineHeight => nearest(LINE_HEIGHTS.into_iter(), settings.line_height),
+            Self::ParagraphSpacing => nearest(PARAGRAPH_SPACINGS.into_iter(), settings.paragraph_spacing),
             Self::Margin => MARGINS
                 .iter()
                 .enumerate()
@@ -69,6 +79,10 @@ impl Row {
             Self::LineHeight => {
                 settings.line_height = LINE_HEIGHTS.get(position).copied().unwrap_or(settings.line_height);
             }
+            Self::ParagraphSpacing => {
+                settings.paragraph_spacing =
+                    PARAGRAPH_SPACINGS.get(position).copied().unwrap_or(settings.paragraph_spacing);
+            }
             Self::Margin => settings.margin = MARGINS.get(position).copied().unwrap_or(settings.margin),
             Self::Refresh => {
                 settings.full_refresh_every =
@@ -81,6 +95,8 @@ impl Row {
         match self {
             Self::FontSize => round(settings.font_size).to_string(),
             Self::LineHeight => format!("{:.1}", settings.line_height),
+            Self::ParagraphSpacing if settings.paragraph_spacing <= 0.0 => "無".to_owned(),
+            Self::ParagraphSpacing => format!("{} 字", trim_number(settings.paragraph_spacing)),
             Self::Margin => settings.margin.to_string(),
             Self::Refresh if settings.full_refresh_every == 0 => "不重刷".to_owned(),
             Self::Refresh => format!("每 {} 頁", settings.full_refresh_every),
@@ -106,8 +122,11 @@ impl DisplayDialog {
     /// `reflows`：書會依字級重排（EPUB）；PDF 只有重刷頻率可調
     #[must_use]
     pub fn new(reflows: bool) -> Self {
-        let rows =
-            if reflows { vec![Row::FontSize, Row::LineHeight, Row::Margin, Row::Refresh] } else { vec![Row::Refresh] };
+        let rows = if reflows {
+            vec![Row::FontSize, Row::LineHeight, Row::ParagraphSpacing, Row::Margin, Row::Refresh]
+        } else {
+            vec![Row::Refresh]
+        };
         Self { rows, hits: Hits::default(), frame: Rect::default() }
     }
 

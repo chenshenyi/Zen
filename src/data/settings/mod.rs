@@ -106,8 +106,10 @@ impl Default for Light {
 pub struct Settings {
     /// EPUB 內文字級（像素，300 DPI）
     pub font_size: f32,
-    /// 行高（字級的倍數）
+    /// 行高（字級的倍數）：同一段自動換行的行與行
     pub line_height: f32,
+    /// 段距（字級的倍數）：換行符（段落結尾、`<br>`）之後多空的距離
+    pub paragraph_spacing: f32,
     /// EPUB 頁面四周的留白（像素）
     pub margin: i32,
     /// 手寫筆的粗細（像素）
@@ -130,6 +132,7 @@ impl Default for Settings {
         Self {
             font_size: 44.0,
             line_height: 1.6,
+            paragraph_spacing: 0.0,
             margin: 80,
             pen_width: 4.0,
             full_refresh_every: 8,
@@ -149,8 +152,9 @@ pub const DEFAULT_TABS: [&str; 5] = ["contents", "display", "light", "rotate", "
 /// 分頁列最多幾個按鈕（直式時每個至少 240 像素寬）
 pub const MAX_TABS: usize = 6;
 pub const FONT_SIZES: [f32; 7] = [32.0, 36.0, 40.0, 44.0, 50.0, 56.0, 64.0];
-/// 顯示調整可選的行高與留白
+/// 顯示調整可選的行高、段距與留白
 pub const LINE_HEIGHTS: [f32; 6] = [1.2, 1.4, 1.6, 1.8, 2.0, 2.4];
+pub const PARAGRAPH_SPACINGS: [f32; 6] = [0.0, 0.25, 0.5, 0.75, 1.0, 1.5];
 pub const MARGINS: [i32; 6] = [40, 60, 80, 100, 130, 160];
 /// 翻幾頁全畫面重刷（0 不做）
 pub const REFRESH_EVERY: [u32; 5] = [0, 4, 8, 12, 20];

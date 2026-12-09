@@ -68,7 +68,11 @@ pub struct EpubDocument {
 const PREPARE_WITHIN: usize = 2;
 
 const fn typography(context: &Context) -> Typography {
-    Typography { size: context.settings.font_size, line_height: context.settings.line_height }
+    Typography {
+        size: context.settings.font_size,
+        line_height: context.settings.line_height,
+        paragraph_spacing: context.settings.paragraph_spacing,
+    }
 }
 
 impl EpubDocument {
