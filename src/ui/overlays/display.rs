@@ -1,4 +1,5 @@
-//! 顯示調整：文字方向、字級、行高、段距、留白（會重排的書才有）與翻幾頁全畫面重刷，每項按加減在固定的幾個值之間換。
+//! 顯示調整：文字方向、字級、行高、段距、留白（會重排的書才有）與翻幾頁全畫面重刷。
+//! 只有兩個值的（文字方向）是左右兩格的切換，點哪格選哪個；其他按加減在固定的幾個值之間換。
 //! 放在畫面下方，改了立刻重畫底下的頁面，關閉時才存設定。
 
 use crate::app::{Action, Command, Context, Refresh, Screen};
@@ -9,7 +10,10 @@ use crate::input::Button;
 use crate::input::gesture::Gesture;
 use crate::render::graphics::Canvas;
 use crate::render::icons::Icon;
-use crate::ui::theme::{BAR_HEIGHT, BLACK, BODY_SIZE, GRAY, ICON_SIZE, LIGHT_GRAY, PADDING, THICK, THIN};
+use crate::ui::theme::{BAR_HEIGHT, BLACK, BODY_SIZE, GRAY, ICON_SIZE, LIGHT_GRAY, PADDING, THICK, THIN, WHITE};
+
+/// 切換鈕的高度
+const BUTTON_HEIGHT: i32 = 84;
 use crate::ui::widgets::hits::Hits;
 use crate::ui::widgets::panel::panel;
 use crate::ui::widgets::text::{Align, icon, label};
@@ -96,6 +100,14 @@ impl Row {
         }
     }
 
+    /// 只有兩個值、畫成切換的列：兩格的名稱
+    const fn choices(self) -> Option<[&'static str; 2]> {
+        match self {
+            Self::Direction => Some(["橫排", "直排"]),
+            _ => None,
+        }
+    }
+
     fn shown(self, settings: &Settings) -> String {
         match self {
             Self::Direction => if settings.vertical { "直排" } else { "橫排" }.to_owned(),
@@ -115,6 +127,8 @@ enum Target {
     Close,
     Minus(Row),
     Plus(Row),
+    /// 切換的第幾格
+    Choose(Row, usize),
 }
 
 #[derive(Debug)]
@@ -134,6 +148,24 @@ impl DisplayDialog {
             vec![Row::Refresh]
         };
         Self { rows, hits: Hits::default(), frame: Rect::default() }
+    }
+
+    /// 畫兩格的切換（佔列右邊加減與數值的位置）：外框，選中的那格塗黑、字反白
+    fn toggle(&mut self, canvas: &mut Canvas, context: &Context, row: Row, choices: [&str; 2], line: Rect) {
+        let control = line.split_right(BAR_HEIGHT * 3).1.inset(quotient(BAR_HEIGHT - BUTTON_HEIGHT, 2));
+        canvas.fill_rect(control, BLACK);
+        canvas.fill_rect(control.inset(THICK), WHITE);
+        let selected = row.position(&context.settings);
+        let halves = control.split_left(quotient(control.width(), 2));
+        for (choice, (half, name)) in [halves.0, halves.1].into_iter().zip(choices).enumerate() {
+            let chosen = choice == selected;
+            if chosen {
+                canvas.fill_rect(half, BLACK);
+            }
+            let ink = if chosen { WHITE } else { BLACK };
+            label(canvas, &context.font, name, half, (BODY_SIZE, ink, Align::Center));
+            self.hits.push(half, Target::Choose(row, choice));
+        }
     }
 
     /// 按了加減：回傳有沒有改
@@ -163,6 +195,11 @@ impl Screen for DisplayDialog {
             let (line, after) = rest.split_top(BAR_HEIGHT);
             rest = after;
             canvas.fill_rect(line.split_top(THIN).0, LIGHT_GRAY);
+            if let Some(choices) = row.choices() {
+                label(canvas, &context.font, row.name(), line, (BODY_SIZE, BLACK, Align::Left));
+                self.toggle(canvas, context, row, choices, line);
+                continue;
+            }
             let (text, plus) = line.split_right(BAR_HEIGHT);
             let (text, minus) = text.split_right(BAR_HEIGHT);
             let (name, value) = text.split_right(quotient(text.width(), 2));
@@ -191,6 +228,11 @@ impl Screen for DisplayDialog {
                     Some(Target::Close) => return close,
                     Some(Target::Minus(row)) => Self::step(row, false, &mut context.settings),
                     Some(Target::Plus(row)) => Self::step(row, true, &mut context.settings),
+                    Some(Target::Choose(row, choice)) => {
+                        let before = row.position(&context.settings);
+                        row.set(&mut context.settings, choice);
+                        before != choice
+                    }
                 };
                 if changed { vec![Command::Redraw(Refresh::Partial)] } else { Vec::new() }
             }
@@ -221,5 +263,17 @@ mod tests {
         assert!(DisplayDialog::step(Row::Refresh, false, &mut settings));
         assert_eq!(settings.full_refresh_every, 4);
         assert_eq!(Row::Refresh.shown(&Settings { full_refresh_every: 0, ..Settings::default() }), "不重刷");
+    }
+
+    #[test]
+    fn direction_is_a_toggle_whose_halves_pick_a_side() {
+        let mut settings = Settings::default();
+        assert_eq!(Row::Direction.choices(), Some(["橫排", "直排"]));
+        assert_eq!(Row::FontSize.choices(), None);
+        Row::Direction.set(&mut settings, 1);
+        assert!(settings.vertical);
+        assert_eq!(Row::Direction.position(&settings), 1);
+        Row::Direction.set(&mut settings, 0);
+        assert!(!settings.vertical);
     }
 }
