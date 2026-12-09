@@ -11,29 +11,29 @@
 | 快取 `$XDG_CACHE_HOME/zen/` | `/mnt/onboard/.cache/zen/` | `scan.json`（找書的快取，可以整個刪掉） |
 | 狀態 `$XDG_STATE_HOME/zen/` | `/mnt/onboard/.local/state/zen/` | `zen.log`、`zen.log.old`、`.reboot`、`.usb` |
 
-程式本身（`zen`、`zen.sh`、`fonts/`）在 `/mnt/onboard/.adds/zen/`（NickelMenu 的慣例）。
+程式本身在 `/mnt/onboard/.adds/zen/`（NickelMenu 的慣例，內容見 [development.md](development.md)）。
 舊版放在 `.adds/zen/` 的 `settings.toml`、`progress/`、`ink/` 第一次啟動時搬到上面的位置（新位置已經有的不覆蓋），
 舊的 `library.json`（當時只是找書的快取）刪掉。
 
-Zen 寫檔一律經 `base::storage::write_atomically`：同一個資料夾寫暫存檔、fsync、rename 取代。
-讀不懂的檔案當作沒有（用預設值），不讓程式停下來。
+Zen 寫的設定、進度、筆跡與 `scan.json` 都經 `base::storage::write_atomically`：先寫同一個資料夾的 `<檔名>.part`、fsync，
+再 rename 取代（`.reboot`、`.usb` 是空檔，直接建立）。讀不懂的檔案當作沒有（用預設值）並在記錄檔警告，不讓程式停下來。
 
 | 檔案 | 誰寫 | 內容 |
 |---|---|---|
-| `books/` | Zen Management（或手動複製） | EPUB、PDF；可以有子資料夾，以「.」開頭的略過 |
+| `books/` | Zen Management（或手動複製） | EPUB（`.epub`、`.kepub`）、PDF，副檔名不分大小寫；可以有子資料夾，以「.」開頭的略過 |
 | `library.json` | Zen Management；Zen 只讀 | 自訂欄位的定義與每本書的值（下面） |
-| `settings.toml` | Zen 與 Zen Management | 設定（下表）；USB 連線時 Zen 沒在跑，兩邊不會同時寫 |
+| `settings.toml` | Zen 與 Zen Management | 設定（下面）；USB 連線時 Zen 沒在跑，兩邊不會同時寫 |
 | `screensaver/` | Zen Management（或手動複製）；Zen 只讀 | 螢幕保護圖：PNG、JPEG（以「.」開頭的略過）。休眠時依時間挑一張、等比例放進整個畫面；沒有圖時畫「Zen 休眠中」 |
 | `progress/<識別碼>.json` | Zen | 每本書的閱讀進度、書籤與跳轉標記 |
 | `ink/<識別碼>.json` | Zen | 每本 PDF 的筆跡 |
 | `scan.json` | Zen | 書檔的路徑、大小、修改時間與識別碼，沒變的檔不重算識別碼 |
-| `zen.log` | `zen.sh` | 這次執行的紀錄；上一次的改名成 `zen.log.old` |
+| `zen.log` | `zen.sh` | 這次執行的記錄；上一次的改名成 `zen.log.old` |
 | `.reboot` | Zen | Zen 結束時要重新開機才會有；`zen.sh` 看到後刪掉並重新開機 |
 | `.usb` | Zen | Zen 結束時要連線到電腦才會有；`zen.sh` 看到後刪掉、分享儲存空間，再開 Zen |
 
 ## 書的識別碼
 
-檔案大小（8 位元組、little-endian）接著檔案開頭最多 64 KiB，算 64 位元 FNV-1a，寫成 16 個小寫十六進位字元。
+檔案大小（u64、little-endian 8 位元組）接著檔案開頭最多 64 KiB，算 64 位元 FNV-1a，寫成 16 個小寫十六進位字元。
 只讀開頭，大的 PDF 也很快；書改名或搬資料夾後，進度、筆跡與書目仍對得上。
 
 ## library.json
@@ -54,31 +54,33 @@ Zen 寫檔一律經 `base::storage::write_atomically`：同一個資料夾寫暫
 }
 ```
 
-- `version`：格式版本，目前是 1。比 Zen 認得的新時，Zen 當作沒有書目（只用檔名列書）並在記錄檔警告。
+- `version`：格式版本，目前是 1。比 Zen 認得的新、或整份格式錯誤時，Zen 當作沒有書目（只用檔名列書）並在記錄檔警告。
 - `fields`：欄位依這個順序顯示。沒有內建欄位，書名、作者、書櫃都是使用者自己定義的欄位。
   - `name`：欄位名稱，不重複。
   - `type`：`text`（預設）或 `number`。數字欄位排序照大小，值寫成 JSON 數字。
   - `multiple`：能不能有好幾個值（預設 `false`）。單一值的欄位最多一個值。
   - `show`：書庫一列怎麼顯示。`title` 當書名（大字，有好幾個時用第一個有值的），`detail` 是書名下面的小字
-    （依欄位順序以「 · 」分隔，最後加格式），`none`（預設）不顯示，但仍可排序、篩選。
+    （依欄位順序以「　·　」分隔，最後加格式 `EPUB`／`PDF`），`none`（預設）不顯示，但仍可排序、篩選。
+    一個欄位有多個值時以「、」接起來。
 - `books`：每本書一筆。
   - `id`：識別碼（上一節）。Zen 先用識別碼對到書檔，對不到再用 `file`。
   - `file`：相對於 `books/`、以「/」分隔的路徑。
-  - `added`：加入書庫的時間（Unix 秒），「加入時間」排序用；沒有時用 0。
+  - `added`：加入書庫的時間（Unix 秒），「加入時間」排序用；沒寫時是 0。
   - `values`：欄位名稱對到值的陣列（單一值的欄位也是陣列）。沒有值的欄位不寫。
 - `books/` 裡有、書目裡沒有的書照樣列出：書名用檔名（去掉資料夾與副檔名），加入時間用檔案的修改時間。
   書目裡有、`books/` 裡找不到的書不列。
 
 ## settings.toml
 
-鍵名是 kebab-case；沒寫的鍵用預設值。
+鍵名是 kebab-case；沒寫的鍵用預設值，不認得的鍵略過。整份格式錯誤時全部用預設值。
+Zen 存檔時整份重新產生（註解與不認得的鍵不會留下）。
 
 | 鍵 | 預設 | 說明 |
 |---|---|---|
 | `font-size` | `44.0` | EPUB 內文字級（像素，300 DPI）；顯示調整提供 32～64 |
 | `line-height` | `1.6` | 行高（字級的倍數）：同一段自動換行的行與行；顯示調整提供 1.2～2.4 |
 | `paragraph-spacing` | `0.0` | 段距（字級的倍數）：換行符（段落結尾、`<br>`）之後、下一行之前多空的距離，頁首不加；標題與保留原樣的文字（`<pre>`）不加；顯示調整提供 0～1.5 |
-| `vertical` | `false` | EPUB 直排：由上往下、由右往左；中文字與全形標點用字型的直排字形（「」變﹁﹂），西文與數字順時針轉 90 度；圖片不轉向；點左邊、往右滑是下一頁（翻頁鍵不變） |
+| `vertical` | `false` | EPUB 直排：由上往下、由右往左，點左邊、往右滑是下一頁（翻頁鍵不變） |
 | `margin` | `80` | EPUB 與頁尾四周的留白（像素）；顯示調整提供 40～160 |
 | `pen-width` | `4.0` | 手寫筆的粗細（像素） |
 | `full-refresh-every` | `8` | 翻幾頁做一次全畫面重刷（0 不做）；顯示調整提供 0、4、8、12、20 |
@@ -101,10 +103,13 @@ Zen 寫檔一律經 `base::storage::write_atomically`：同一個資料夾寫暫
  "jumps": [{"from": {"type": "page", "page": 4}, "to": {"type": "page", "page": 1}, "name": "反覆"}]}
 ```
 
-- 位置是 `{"type": "page", "page": n}`（PDF，從 0 開始）或 `{"type": "text", "chapter": c, "offset": o}`
-  （EPUB：書脊第 `c` 份文件、排版前文字的第 `o` 個字元），所以換字級後仍停在同一段。
-- `fraction` 是讀到全書的比例，給書庫顯示；`opened` 是最後一次打開的時間。
-- `jumps` 是跳轉標記：在 `from` 那頁的頁尾顯示 `name` 按鈕，點了跳到 `to`；沒有這個鍵時是空的。
+- 位置（`position`、`bookmarks` 的每一項、`from`、`to`）是 `{"type": "page", "page": n}`（PDF，從 0 開始）或 `{"type": "text", "chapter": c, "offset": o}`
+  （EPUB：spine 第 `c` 份文件、排版前文字的第 `o` 個字元），所以換字級後仍停在同一段。
+- `position`：上次讀到的位置；沒有時從頭開始。
+- `fraction`：讀到全書的比例（0～1），給書庫顯示；`opened`：最後一次打開的時間（Unix 秒）；`finished`：讀完了沒。
+- `bookmarks`：書籤，依位置排序。
+- `jumps`：跳轉標記，在 `from` 那頁的頁尾顯示 `name` 按鈕，點了跳到 `to`。
+- 每個鍵都可以省略，用預設值（沒有、0、`false`、空陣列）。
 
 ## ink/&lt;識別碼&gt;.json
 
@@ -112,5 +117,5 @@ Zen 寫檔一律經 `base::storage::write_atomically`：同一個資料夾寫暫
 {"pages": {"0": [{"width": 0.0028, "points": [[0.21, 0.47], [0.22, 0.47]]}]}}
 ```
 
-頁（從 0 開始）對應到筆畫；粗細與座標都是頁面寬、高的比例，換方向或縮放後仍在原處。
-橡皮擦碰到的筆畫整筆刪掉。
+`pages` 的鍵是頁碼（從 0 開始，JSON 物件的鍵所以是字串），值是那頁的筆畫。`width` 是頁寬的比例，
+`points` 的 `[x, y]` 分別是頁寬、頁高的比例，換方向或縮放後仍在原處。橡皮擦碰到的筆畫整筆刪掉，沒有筆畫的頁不留。

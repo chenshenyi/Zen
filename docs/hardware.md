@@ -1,16 +1,16 @@
 # Kobo Sage 的硬體介面
 
 Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件記錄驅動螢幕、觸控、按鍵、前光、電池與休眠需要的
-**介面事實**（裝置路徑、ioctl 編號與結構格式、sysfs 檔案、事件代碼），是 Linux 核心與 Kobo 韌體對外的 ABI。
-程式碼依這份文件撰寫（`src/device/`）。
+**介面事實**（裝置路徑、ioctl 編號與結構、sysfs 檔案、事件代碼），也就是 Linux 核心與 Kobo 韌體對外的 ABI；程式在 `src/device/`。
 
 ## 螢幕
 
 - 1440×1920 像素、300 DPI、16 階灰階 E Ink。直式時以 Kobo 標誌在下方為正。
 - 顯示控制器是 Allwinner 的 sunxi「disp2」，不是 i.MX 的 mxcfb：
-  1. 開 `/dev/fb0` 讀 `FBIOGET_VSCREENINFO`（`0x4600`）、`FBIOGET_FSCREENINFO`（`0x4602`），只用來取得解析度。
+  1. 開 `/dev/fb0` 讀 `FBIOGET_VSCREENINFO`（`0x4600`），只用來取得解析度。
   2. 從 `/dev/ion` 配置畫面緩衝區：`ION_IOC_ALLOC`（`_IOWR('I', 0, struct ion_allocation_data)`，heap mask 4＝carveout，
-     對齊 4096）→ `ION_IOC_MAP`（`_IOWR('I', 2, struct ion_fd_data)`）取得可 mmap 的 fd → `mmap`（讀寫、共享）。
+     對齊 4096；結構是 `len`、`align`（size_t）、`heap_id_mask`、`flags`、`handle`（u32／i32），請求碼 `0xC0144900`）
+     → `ION_IOC_MAP`（`_IOWR('I', 2, struct ion_fd_data)`）取得可 mmap 的 fd → `mmap`（讀寫、共享）。
      結束時 `munmap`、關 fd、`ION_IOC_FREE`（`_IOWR('I', 1, struct ion_handle_data)`）。
   3. 每次更新對 `/dev/disp` 送 `DISP_EINK_UPDATE2`（`0x0406`，參數是指向 `disp_eink_update2` 結構的指標），
      等待完成用 `DISP_EINK_WAIT_FRAME_SYNC_COMPLETE`（`0x4014`，參數是 frame id）。
@@ -27,21 +27,34 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
   `crop`（x、y、寬、高四個 i64，寬高要左移 32 位元＝定點數）、`flags`（0）、`scan`（0）、`eotf`（`DISP_EOTF_GAMMA22` = 4）、
   `depth`、`fbd_en`、`metadata_fd`、`metadata_size`、`metadata_flag`（全 0）。`fb` 在 C 裡跟一個 u32 顏色共用 union。
   旋轉 90 度時 `screen_win`、`size[0]`、`crop` 的寬高都要互換。
-- 波形（`update_mode` 低位）：INIT 0x01、DU 0x02（只有黑白，快）、GC16 0x04（全閃、16 階）、A2 0x10（最快、黑白）、
-  GL16 0x20（介面用、不閃）、GLR16 0x40、GLD16 0x80、GU16 0x84、GCK16 0x90、GLK16 0x94（深色模式的 GC16／GL16）。
-- 旗標：部分更新 `0x400`（全畫面重刷以外都要帶）、不合併 `0x8000_0000`（全畫面重刷時帶）、
-  黑白 `0x0040_0000`（A2 時帶）、REGAL `0x0008_0000`（GLR16、GLD16 時帶）、Y1 抖色 `0x0180_0000`。
+- `update_mode` = 波形 | 旗標。Zen 只用 DU（快速）、GL16（一般）、GC16（全畫面重刷），其餘列出備查：
+
+  | 波形 | 值 | 說明 |
+  |---|---|---|
+  | INIT | `0x01` | |
+  | DU | `0x02` | 只有黑白，快 |
+  | GC16 | `0x04` | 全閃、16 階 |
+  | A2 | `0x10` | 最快、黑白 |
+  | GL16 | `0x20` | 介面用、不閃 |
+  | GLR16／GLD16 | `0x40`／`0x80` | |
+  | GU16 | `0x84` | |
+  | GCK16／GLK16 | `0x90`／`0x94` | 深色模式的 GC16／GL16 |
+
+  | 旗標 | 值 | 何時帶 |
+  |---|---|---|
+  | 部分更新 | `0x400` | 全畫面重刷以外 |
+  | 不合併 | `0x8000_0000` | 全畫面重刷 |
+  | 黑白 | `0x0040_0000` | A2 |
+  | REGAL | `0x0008_0000` | GLR16、GLD16 |
+  | Y1 抖色 | `0x0180_0000` | |
 
 ### 手寫模式
 
-（介面事實整理自 FBInk 的文件與註解：`eink/sunxi-kobo.h`、`fbink.h` 的 `fbink_sunxi_toggle_ntx_pen_mode`、`utils/finger_trace.c`。只取行為，不取程式碼。）
-
 - `DISP_EINK_SET_NTX_HANDWRITE_ONOFF`（`0x4015`）：參數跟其他 disp 命令一樣是 7 個 `unsigned long`，第一個是開（1）或關（0）。
-  開著時 DU、A2 的更新走驅動給手寫用的快速路徑（不做圖層重疊檢查），延遲比較低；其他波形不受影響。
-- 開著時 `DISP_EINK_UPDATE2` 拿不到有意義的 frame id（是 0），沒辦法等更新完成。
+  開著時 DU、A2 走驅動給手寫用的快速路徑（不做圖層重疊檢查），延遲較低，其他波形不受影響；
+  `DISP_EINK_UPDATE2` 拿不到有意義的 frame id（是 0），沒辦法等更新完成。
 - 驅動的影像處理執行緒在手寫模式會一直跑、佔滿一個核心，直到下一次「不是 DU／A2」的更新。
-  **一直只送 DU 會讓驅動卡死、被看門狗重開機**：每次抬筆要先關手寫模式、送一次灰階（GL16）更新、再打開（Nickel 也這樣做）。
-  手寫模式中夾著其他種類的更新同樣危險，所以一律照「關、送、開」的順序。
+  **一直只送 DU 會讓驅動卡死、被看門狗重開機**；夾著其他種類的更新同樣危險。所以每次抬筆都照「關手寫模式、送灰階（GL16）更新、再打開」（Nickel 也這樣做）。
 - 至少兩個核心在線上比較順（Nickel 的筆記本用三個）；第二個核心關著時寫 `/sys/devices/system/cpu/cpu1/online`，
   結束手寫模式時（是 Zen 打開的才）寫 `0` 關回去，閒著時少一個核心耗電。
 - Zen 的做法（`device::kobo`）：進入手寫模式時打開，結束、休眠、離開時關掉；手寫模式中灰階更新不等完成，免得卡住下一筆。
@@ -53,7 +66,7 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
 - 位元圖是十六進位、以空白分成核心的 `long`（Sage 是 32 位元核心），最高位的字在前、前導零省略；
   代碼 `c` 在從右數第 `c / 32` 個字的第 `c % 32` 位。
 - 觸控面板：`ABS` 有 `ABS_MT_POSITION_X`（0x35）的裝置。按鍵：`KEY` 有 193、194、116、59 或 35 其中之一的其他裝置。
-- 讀不到這個檔時才用固定路徑（觸控 `/dev/input/event1`、按鍵 `/dev/input/event0` 與電源鍵的 `by-path`）。
+- 讀不到這個檔時才用固定路徑（觸控 `/dev/input/by-path/platform-0-0010-event` 或 `/dev/input/event1`；按鍵見「按鍵」一節）。
 - 面板座標的範圍用 `ioctl(EVIOCGABS(代碼))` 讀：請求碼 `0x80184540 | 代碼`，回傳 6 個 i32（值、最小、最大、fuzz、flat、解析度）；
   最大值換成螢幕像素再做下面的座標轉換。讀不到時當成跟螢幕像素一樣。
 
@@ -67,8 +80,8 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
   其他方向：旋轉值為奇數時互換 X、Y；X 軸在旋轉值 0、1 時鏡像，Y 軸在旋轉值 0、3 時鏡像。寬高取目前方向的。
 - 手寫筆（Kobo Stylus）走同一個裝置、`ABS_MT_TOOL_TYPE` 是 1。筆的接觸偶爾會在一組報告裡消失再出現，
   短時間（約 0.1 秒）內、距離不遠（約 8 公釐，寫得快時 0.1 秒會移動好幾公釐）就重新接上的要當成同一筆畫。筆身按鈕：橡皮擦 `331`（另一顆 `332` 不使用）。
-- 筆靠近螢幕還沒碰到時（懸停）面板照樣回報位置（KOReader 也因此丟掉懸停的筆事件）。這次接觸回報過壓力、而且壓力是 0 時當成懸停：
-  不落筆；壓下去才「落下」，壓力回到 0 就「抬起」。沒回報過壓力的接觸照舊當成碰到。實機的回報方式還沒確認，
+- 筆靠近螢幕還沒碰到時（懸停）面板照樣回報位置。這次接觸回報過壓力、而且壓力是 0 時當成懸停：
+  壓下去才「落下」，壓力回到 0 就「抬起」；沒回報過壓力的接觸一律當成碰到。實機的回報方式還沒確認，
   記錄檔會記下第一次出現筆之後的 80 筆原始事件。
 - 手掌：寫字時手掌壓在螢幕上會被當成手指。筆最後一次碰到螢幕後 0.6 秒內的觸控丟掉；要完全不理觸控用「手寫模式」。
 - `struct input_event` 在 32 位元 ARM 上是 16 位元組：秒（i32）、微秒（i32）、type（u16）、code（u16）、value（i32）。
@@ -80,7 +93,7 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
   （`events::buttons_flipped`：驅動旋轉值 0、3 對調，也就是倒過來與其中一個橫式；還沒在實機確認）。
 - 電源鍵在 `/dev/input/by-path/platform-bd71828-pwrkey.6.auto-event`（或 `.4.auto`、無編號的版本）：`KEY_POWER` 116。
 - 皮套磁鐵（睡眠套）：按鍵代碼 59 或 35，按下＝闔上、放開＝打開。
-- 重力感應：`EV_MSC`／`MSC_RAW`，值 0x17～0x1a 依序是直式朝下、直式朝上、橫式向右、橫式向左。
+- 重力感應（Zen 未使用）：`EV_MSC`／`MSC_RAW`，值 0x17～0x1a 依序是直式朝下、直式朝上、橫式向右、橫式向左。
 - 事件值：0 放開、1 按下、2 重複。
 
 ## 前光
@@ -91,7 +104,7 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
 ## 電池
 
 - 在 `/sys/class/power_supply/` 底下找 `type` 是 `Battery`、有 `capacity` 的資料夾（名稱依機型不同，不寫死）；
-  `capacity` 是 0～100，`status` 是 `Charging`、`Discharging`、`Full`…。找到的資料夾寫進記錄檔。
+  沒有時用第一個有 `capacity` 的。`capacity` 是 0～100，`status` 是 `Charging`、`Discharging`、`Full`…。找到的資料夾寫進記錄檔。
 - 電量 15% 以下且沒在充電時，狀態列顯示「電量低」。
 
 ## 啟動、退出與休眠
@@ -103,7 +116,7 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
   NickelMenu 縮放成原本圖示的大小；讀不了時用回原本的）。NickelMenu 本身由 `.kobo/KoboRoot.tgz` 安裝，會解出 `.adds/nm/doc`。
 - 啟動腳本要做的事：記下 Nickel 行程的環境變數（`/proc/<pid>/environ` 裡的 `INTERFACE`、`WIFI_MODULE`、`NICKEL_HOME`、`LANG`），
   `sync`，結束 Nickel 與它的輔助行程（`nickel`、`hindenburg`、`sickel`、`fickel`、`adobehost`、`foxitpdf`、`iink`、`dhcpcd-dbus`、`dhcpcd`、`fmon`），
-  關掉 Wi-Fi，執行 Zen。Zen 結束後依它留下的標記檔重新開機或關機，否則重新啟動 Nickel。
+  關掉 Wi-Fi，執行 Zen。Zen 結束後依它留下的標記檔重新開機或連線到電腦，否則重新啟動 Nickel。
 - 讀 `/mnt/onboard/.kobo/version`（逗號分隔，第 6 欄是型號）可以確認是 Sage（383）。
 - Sage 的 Wi-Fi 模組是 `wlan_drv_gen4m`：關閉時結束 `udhcpc`、`wpa_cli -i <介面> terminate`、`ifconfig <介面> down`，
   再寫 `0` 到 `/dev/wmtWifi`（這個模組不卸載）。
@@ -111,8 +124,8 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
   接 USB 卸不下儲存空間，Mac 寫的檔 Kobo 看到的是舊的快取（2026-12-08 實測，新裝的執行檔一執行就 Segmentation fault）。
 - 重新啟動 Nickel：`LD_LIBRARY_PATH=/usr/local/Kobo`，在 `/` 底下背景執行 `/usr/local/Kobo/hindenburg` 與
   `/usr/local/Kobo/nickel -platform kobo -skipFontLoad`，再 `udevadm trigger`。開機動畫是 `/etc/init.d/on-animator.sh`。
-- 休眠：寫 `1` 到 `/sys/power/state-extended`，等 2 秒、`sync`，寫 `mem` 到 `/sys/power/state`（醒來後才返回），
-  再寫 `0` 到 `/sys/power/state-extended`。
+- 休眠：關前光、寫 `1` 到 `/sys/power/state-extended`，等 2 秒、`sync`，寫 `mem` 到 `/sys/power/state`（醒來後才返回），
+  再寫 `0` 到 `/sys/power/state-extended`、開回前光。
 - 寫 `mem` 可能被核心拒絕（剛好有喚醒事件），隔 1 秒再試。Kobo 也會沒有按鍵就醒來：醒來後 1.5 秒內
   沒有按下任何鍵、碰螢幕或打開皮套，就當成不是使用者叫醒的，再睡回去；連續 10 次就留在畫面上。
   叫醒用的電源鍵還按著時等它放開（最多 5 秒），放開不會又讓它睡回去。每次醒來睡了幾秒、為什麼醒都寫進記錄檔。
@@ -121,7 +134,7 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
 
 ## 連線到電腦
 
-Zen 執行時 Nickel 已經停掉，沒有人把儲存空間交給電腦，Zen 自己做。以下的模組、參數與 ID 來自公開的資料（KOReader 的 KoboUSBMS 說明），
+Zen 執行時 Nickel 已經停掉，沒有人把儲存空間交給電腦，Zen 自己做。以下的模組、參數與 ID 來自 Kobo 社群公開的 USB 大量儲存說明，
 **還沒在實機確認**；每一步都寫進記錄檔。
 
 - 偵測：`/sys/class/power_supply/` 底下 `type` 是 `USB` 的資料夾（Sage 上有 `ac`、`battery`、`usb` 三個），`online` 不是 `0` 時接著電腦
@@ -135,11 +148,11 @@ Zen 執行時 Nickel 已經停掉，沒有人把儲存空間交給電腦，Zen �
      `/mnt/onboard/.adds/zen/zen.sh`，所以啟動時與連線前都關掉這個行程指向 `/mnt/onboard` 的描述元
      （2026-12-09 記錄檔：`/proc/<pid>/fd/10 → …/zen.sh` 擋住卸載，Mac 顯示儲存空間正被使用）。
   2. 從 `/proc/mounts` 讀 `/mnt/onboard` 的裝置、檔案系統與掛載選項（不寫死分割區）；從 `.kobo/version` 讀序號（第 1 欄）與韌體版本（第 3 欄）。
-  3. `sync`、寫 `3` 到 `/proc/sys/vm/drop_caches`、`umount /mnt/onboard`。失敗時看有沒有行程開著上面的檔案：沒有就改用 `umount -l`（延遲卸載，Plato 的 `usb-enable.sh` 一律這樣做）；
+  3. `sync`、寫 `3` 到 `/proc/sys/vm/drop_caches`、`umount /mnt/onboard`。失敗時看有沒有行程開著上面的檔案：沒有就改用 `umount -l`（延遲卸載）；
      有就列出那些行程、不連線，重新開 Zen 顯示原因（不讓它跟電腦同時寫同一個檔案系統）。
   4. 核心模組在 `/drivers/<平台>/`（平台是 Nickel 的 `PLATFORM` 環境變數；沒有時找 `/drivers/*`）：
      有 `g_mass_storage.ko` 就用它，參數 `file=<裝置> stall=0 removable=1 idVendor=0x2237 idProduct=0x4231 iManufacturer=Kobo iProduct=eReader-<韌體版本> iSerialNumber=<序號>`；
-     否則用 `usb/gadget/g_file_storage.ko`（同一層有 `arcotg_udc.ko` 時先載入、等 2 秒），參數名稱是 `vendor`、`product`、`vendor_id`、`product_id`、`SN`。
+     否則用 `usb/gadget/g_file_storage.ko`（同一層有 `arcotg_udc.ko` 時先載入、等 2 秒），參數名稱不同：ID 是 `vendor`、`product`，字串是 `vendor_id`、`product_id`、`SN`。
      0x2237 是 Kobo 的 USB 廠商 ID，0x4231 是 Sage 的產品 ID。
   5. 等到拔線（`online` 連續 3 秒是 `0`：充電狀態切換時可能短暫變 `0`）或電腦退出（gadget 的 `lun*/file` 變成空的）；`rmmod` 模組。
      連線、斷線與短暫離線都記下時間與各電源的 `type`／`online`／`status`。
