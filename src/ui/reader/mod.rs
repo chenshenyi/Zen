@@ -181,6 +181,11 @@ impl Reader {
         context.library.progress.insert(self.book.id.clone(), self.progress.clone());
     }
 
+    /// 直排的書往左翻下一頁：點左邊、往右滑是下一頁（PDF 不重排，照常）
+    fn leftward(&self, context: &Context) -> bool {
+        context.settings.vertical && !self.document.full_bleed()
+    }
+
     fn turn(&mut self, forward: bool, context: &mut Context) -> Vec<Command> {
         let frame = self.frame(context);
         if !self.document.turn(forward, frame, context) {
@@ -353,10 +358,11 @@ impl Screen for Reader {
                     return self.jump(index, context);
                 }
                 let third = quotient(self.screen.width(), 3);
+                let leftward = self.leftward(context);
                 if point.x < self.screen.left + third {
-                    self.turn(false, context)
+                    self.turn(leftward, context)
                 } else if point.x >= self.screen.right - third {
-                    self.turn(true, context)
+                    self.turn(!leftward, context)
                 } else if self.chrome {
                     Vec::new()
                 } else {
@@ -374,10 +380,10 @@ impl Screen for Reader {
             {
                 self.tap(Target::Progress, end, context)
             }
-            Gesture::Swipe { direction: Direction::Left, .. }
-            | Gesture::Button { button: Button::Forward, pressed: false } => self.turn(true, context),
-            Gesture::Swipe { direction: Direction::Right, .. }
-            | Gesture::Button { button: Button::Backward, pressed: false } => self.turn(false, context),
+            Gesture::Swipe { direction: Direction::Left, .. } => self.turn(!self.leftward(context), context),
+            Gesture::Swipe { direction: Direction::Right, .. } => self.turn(self.leftward(context), context),
+            Gesture::Button { button: Button::Forward, pressed: false } => self.turn(true, context),
+            Gesture::Button { button: Button::Backward, pressed: false } => self.turn(false, context),
             Gesture::Pen { phase, point, .. } => {
                 let pen = Pen { phase, point, erase: self.erasing };
                 match self.document.pen(pen, canvas, context) {

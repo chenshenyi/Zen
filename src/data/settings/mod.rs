@@ -110,6 +110,8 @@ pub struct Settings {
     pub line_height: f32,
     /// 段距（字級的倍數）：換行符（段落結尾、`<br>`）之後多空的距離
     pub paragraph_spacing: f32,
+    /// EPUB 直排：由上往下、由右往左，往左翻下一頁
+    pub vertical: bool,
     /// EPUB 頁面四周的留白（像素）
     pub margin: i32,
     /// 手寫筆的粗細（像素）
@@ -133,6 +135,7 @@ impl Default for Settings {
             font_size: 44.0,
             line_height: 1.6,
             paragraph_spacing: 0.0,
+            vertical: false,
             margin: 80,
             pen_width: 4.0,
             full_refresh_every: 8,

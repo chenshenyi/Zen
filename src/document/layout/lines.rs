@@ -71,8 +71,13 @@ fn can_break(before: Unit, after: Unit) -> bool {
 /// 把 `text`（不含換行）排成寬 `width` 的行；第一行縮排 `indent`
 #[must_use]
 pub fn break_lines(font: &Font, text: &str, size: f32, width: f32, indent: f32) -> Vec<Line> {
-    let placed = font.shape(text, size);
-    let units = units(text, &placed);
+    break_placed(text, &font.shape(text, size), width, indent)
+}
+
+/// 把排好的字（`x` 是沿著行的位置，橫排或直排都可以）切成長 `width` 的行；第一行縮排 `indent`
+#[must_use]
+pub fn break_placed(text: &str, placed: &[Placed], width: f32, indent: f32) -> Vec<Line> {
+    let units = units(text, placed);
     let mut lines = Vec::new();
     let mut start = 0;
     while start < units.len() {
@@ -86,7 +91,7 @@ pub fn break_lines(font: &Font, text: &str, size: f32, width: f32, indent: f32) 
             end = choose_break(&units, start, end);
         }
         let last = end >= units.len();
-        lines.push(make_line(&placed, &units, (start, end), available, last));
+        lines.push(make_line(placed, &units, (start, end), available, last));
         start = end;
         while units.get(start).is_some_and(|unit| unit.character == ' ') {
             start += 1;
@@ -100,8 +105,9 @@ fn choose_break(units: &[Unit], start: usize, end: usize) -> usize {
     let (Some(overflow), Some(previous)) = (units.get(end), end.checked_sub(1).and_then(|at| units.get(at))) else {
         return end.max(start + 1);
     };
-    if end > start && NO_START.contains(overflow.character) && !NO_START.contains(previous.character) {
-        // 懸掛：標點留在這行
+    let next_too = units.get(end + 1).is_some_and(|next| NO_START.contains(next.character));
+    if end > start && NO_START.contains(overflow.character) && !NO_START.contains(previous.character) && !next_too {
+        // 懸掛：標點留在這行（只懸一個；「？」」連著兩個時往前找斷點，把前一個字一起帶下去）
         return end + 1;
     }
     if end > start && can_break(*previous, *overflow) {
@@ -188,6 +194,11 @@ mod tests {
     fn closing_punctuation_hangs_and_opening_marks_move_down() {
         assert_eq!(line_texts("一二三四五。六七", 5.0), ["一二三四五。", "六七"], "句號懸在行尾");
         assert_eq!(line_texts("一二三四「五六」", 5.0), ["一二三四", "「五六」"], "「不留在行尾");
+        assert_eq!(
+            line_texts("一二三四五？」六七", 5.0),
+            ["一二三四", "五？」六七"],
+            "兩個避頭標點不懸，帶前一個字下去"
+        );
     }
 
     #[test]

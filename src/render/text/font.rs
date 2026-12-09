@@ -25,7 +25,10 @@ pub struct Glyph {
     pub top: i32,
 }
 
-/// 排好的一個字形：在這段文字裡的水平位置（像素）、寬度，以及來自原文的哪個位元組
+/// 排好的一個字形：在這段文字裡的位置（橫排是水平、直排是往下，像素）、佔的長度，以及來自原文的哪個位元組。
+/// 直排（`vertical`）才用到 `cross`、`drop`、`rotated`：
+/// 直立的字，字形原點（橫排的基線起點）在欄中線往右 `cross`、筆位置往下 `drop`；
+/// 轉向的字（西文、數字順時針轉 90 度），基線在欄中線往右 `cross`。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Placed {
     pub glyph: u16,
@@ -33,6 +36,9 @@ pub struct Placed {
     pub y_offset: f32,
     pub advance: f32,
     pub cluster: usize,
+    pub cross: f32,
+    pub drop: f32,
+    pub rotated: bool,
 }
 
 /// 一行文字的垂直量（像素）：基線以上、以下，與建議的行高
@@ -76,7 +82,11 @@ impl Font {
         &self.path
     }
 
-    fn scale(&self, size: f32) -> f32 {
+    pub(super) const fn face(&self) -> &skrifa::Font {
+        &self.face
+    }
+
+    pub(super) fn scale(&self, size: f32) -> f32 {
         size / self.units_per_em
     }
 
@@ -113,6 +123,9 @@ impl Font {
                     y_offset: f32_from_i32(position.y_offset) * scale,
                     advance,
                     cluster: usize::try_from(info.cluster).unwrap_or(0),
+                    cross: 0.0,
+                    drop: 0.0,
+                    rotated: false,
                 };
                 x += advance;
                 placed

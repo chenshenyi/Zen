@@ -16,6 +16,7 @@ use crate::document::epub::content::{Block, Content, parse};
 use crate::document::layout::{Item, Page, Typography, page_of, paginate};
 use crate::render::graphics::Canvas;
 use crate::render::image;
+use crate::render::text::draw_vertical;
 use crate::ui::theme::{BLACK, GRAY};
 
 /// 解碼後的圖片最多留幾張
@@ -74,6 +75,7 @@ const fn typography(context: &Context) -> Typography {
         size: context.settings.font_size,
         line_height: context.settings.line_height,
         paragraph_spacing: context.settings.paragraph_spacing,
+        vertical: context.settings.vertical,
     }
 }
 
@@ -208,6 +210,9 @@ impl Document for EpubDocument {
         for item in pages.get(self.page).map_or(&[][..], |page| page.items.as_slice()) {
             match item {
                 Item::Text { origin, size, glyphs } => context.font.draw(canvas, glyphs, *origin, *size, BLACK),
+                Item::Column { origin, size, glyphs } => {
+                    draw_vertical(&context.font, canvas, glyphs, *origin, *size, BLACK);
+                }
                 Item::Image { rect, path } => {
                     if let Some(picture) = self.image(path) {
                         canvas.draw_scaled(picture, *rect);

@@ -13,6 +13,21 @@ pub struct Mask {
 }
 
 impl Mask {
+    /// 順時針轉 90 度：寬高對調，原本的第 `y` 列變成右數第 `y` 欄
+    #[must_use]
+    pub fn rotated_clockwise(&self) -> Self {
+        let (width, height) = (self.height, self.width);
+        let mut coverage = vec![0; width * height];
+        for (y, row) in self.coverage.chunks(self.width.max(1)).enumerate() {
+            for (x, value) in row.iter().enumerate() {
+                if let Some(cell) = coverage.get_mut(x * width + (width - 1 - y)) {
+                    *cell = *value;
+                }
+            }
+        }
+        Self { width, height, coverage }
+    }
+
     #[must_use]
     pub fn row(&self, y: usize) -> &[u8] {
         let start = y.saturating_mul(self.width);
