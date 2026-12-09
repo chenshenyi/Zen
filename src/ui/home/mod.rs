@@ -62,15 +62,14 @@ impl Home {
                 choices.extend(
                     context.library.fields.iter().map(|field| (field.name.clone(), keep(Sort::field(&field.name)))),
                 );
-                let mut items: Vec<MenuItem> = choices
-                    .into_iter()
-                    .map(|(name, sort)| {
-                        let checked = sort.by == current.by && sort.field == current.field;
-                        MenuItem::new(&name, None, Action::Sort(sort)).checked(checked)
-                    })
-                    .collect();
+                // 第一項顯示目前的方向，點一下就換成另一個方向
                 let reversed = Sort { descending: !current.descending, ..current.clone() };
-                items.push(MenuItem::new("反向", None, Action::Sort(reversed)).checked(current.descending));
+                let direction = if current.descending { "順序：反序" } else { "順序：正序" };
+                let mut items = vec![MenuItem::new(direction, None, Action::Sort(reversed))];
+                items.extend(choices.into_iter().map(|(name, sort)| {
+                    let checked = sort.by == current.by && sort.field == current.field;
+                    MenuItem::new(&name, None, Action::Sort(sort)).checked(checked)
+                }));
                 vec![Command::Push(Box::new(Menu::new(items, rect)))]
             }
             Target::Filter => vec![Command::Act(Action::ShowFilter)],

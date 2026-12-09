@@ -196,10 +196,10 @@ mod tests {
             fs::write(library.join(format!("{title}.epub")), title).unwrap();
         }
         let mut app = app(temporary.path());
-        let script = "shot first\ntap 1236 66\ntap 1000 252\nshot sorted\nwait 60\nshot clock\n";
+        let script = "shot first\ntap 1236 66\ntap 1000 372\nshot sorted\nwait 60\nshot clock\n";
         let report = run(&mut app, script, temporary.path()).unwrap();
         assert!(report[0].contains("全畫面閃 1 次"), "{report:?}");
-        assert_eq!(app.context().settings.sort.by, SortBy::Added, "選單第二項是加入時間");
+        assert_eq!(app.context().settings.sort.by, SortBy::Added, "選單第三項（方向之後）是加入時間");
         let saved = Settings::load(&Paths::under(temporary.path()).config).unwrap();
         assert_eq!(saved.sort.by, SortBy::Added, "設定有存檔");
         assert!(report[2].starts_with("clock: 更新 1 次"), "{report:?}");

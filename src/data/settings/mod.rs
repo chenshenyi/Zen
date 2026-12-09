@@ -53,7 +53,7 @@ impl Sort {
             SortBy::File => "檔名",
             SortBy::Field => self.field.as_str(),
         };
-        if self.descending { format!("{name}（反向）") } else { name.to_owned() }
+        if self.descending { format!("{name}（反序）") } else { name.to_owned() }
     }
 }
 
