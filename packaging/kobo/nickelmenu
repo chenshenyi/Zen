@@ -1,2 +1,0 @@
-# Zen：NickelMenu 主選單的項目（由 mise run kobo 安裝到 .adds/nm/zen）
-menu_item:main:Zen:cmd_spawn:quiet:/mnt/onboard/.adds/zen/zen.sh

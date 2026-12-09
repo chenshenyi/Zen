@@ -1,6 +1,6 @@
 #!/bin/sh
 # 編譯 Kobo 版並組好 target/zen-dist：
-#   target/zen-dist/zen/   → 裝置上的 /mnt/onboard/.adds/zen/（執行檔、啟動腳本、字型、授權與 VERSION）
+#   target/zen-dist/zen/   → 裝置上的 /mnt/onboard/.adds/zen/（執行檔、啟動腳本、字型、NickelMenu 按鈕的圖示、授權與 VERSION）
 #   target/zen-dist/nm/zen → 裝置上的 /mnt/onboard/.adds/nm/zen（NickelMenu 的選單項目）
 set -eu
 cd "$(dirname "$0")/.."
@@ -12,7 +12,7 @@ RUSTFLAGS="-C target-cpu=cortex-a8 --remap-path-prefix=$HOME=~ --remap-path-pref
 
 dist=target/zen-dist
 rm -rf "$dist"
-mkdir -p "$dist/zen/fonts" "$dist/nm"
+mkdir -p "$dist/zen/fonts" "$dist/zen/icons" "$dist/nm"
 cp "target/$ZEN_TARGET/release/zen" "$dist/zen/zen"
 cp packaging/kobo/zen.sh "$dist/zen/zen.sh"
 chmod 755 "$dist/zen/zen" "$dist/zen/zen.sh"
@@ -22,7 +22,11 @@ cp LICENSE "$dist/zen/LICENSE"
 pkgid="$(cargo pkgid --quiet)"
 commit="$(git rev-parse --short HEAD 2>/dev/null || true)"
 printf '%s %s\n' "${pkgid##*[#@]}" "$commit" >"$dist/zen/VERSION"
-cp packaging/kobo/nickelmenu "$dist/nm/zen"
+cp packaging/kobo/nm/zen "$dist/nm/zen"
+# NickelMenu 按鈕的圖示：SVG 進 git，PNG 在這裡畫（畫大一點，NickelMenu 會縮成原本圖示的大小）
+for icon in icon icon-active; do
+    resvg --width 192 --height 192 "packaging/kobo/nm/$icon.svg" "$dist/zen/icons/nickelmenu${icon#icon}.png"
+done
 
 # 執行檔裡不能留這台電腦的路徑或使用者名稱
 if strings "$dist/zen/zen" | grep -q -e "$HOME" -e "$(id -un)"; then

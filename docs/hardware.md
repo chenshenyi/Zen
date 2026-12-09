@@ -98,6 +98,9 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
 
 - 從 NickelMenu 啟動：在 `/mnt/onboard/.adds/nm/` 放一個設定檔，一行
   `menu_item:main:Zen:cmd_spawn:quiet:/mnt/onboard/.adds/zen/zen.sh`。
+  新版韌體（4.23.15505 起）沒有左上角的主選單，NickelMenu 在底下的分頁列加一個按鈕，點了開選單（只有一項也一樣）。
+  按鈕的名字與圖示用 NickelMenu 的實驗性設定換：`experimental:menu_main_15505_label`、`_icon`、`_icon_active`（圖示是 QPixmap 讀得了的路徑，
+  NickelMenu 縮放成原本圖示的大小；讀不了時用回原本的）。NickelMenu 本身由 `.kobo/KoboRoot.tgz` 安裝，會解出 `.adds/nm/doc`。
 - 啟動腳本要做的事：記下 Nickel 行程的環境變數（`/proc/<pid>/environ` 裡的 `INTERFACE`、`WIFI_MODULE`、`NICKEL_HOME`、`LANG`），
   `sync`，結束 Nickel 與它的輔助行程（`nickel`、`hindenburg`、`sickel`、`fickel`、`adobehost`、`foxitpdf`、`iink`、`dhcpcd-dbus`、`dhcpcd`、`fmon`），
   關掉 Wi-Fi，執行 Zen。Zen 結束後依它留下的標記檔重新開機或關機，否則重新啟動 Nickel。

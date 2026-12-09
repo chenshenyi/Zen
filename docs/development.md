@@ -11,7 +11,7 @@
 | 任務 | 做什麼 |
 |---|---|
 | `mise run kobo` | 編譯 Kobo 版、複製到接上 USB 的 Kobo，再退出（`-- --no-eject` 不退出） |
-| `mise run build` | 只編譯並組好 `target/zen-dist/`（`zen/` 對應裝置上的 `.adds/zen/`，含 `VERSION`：「版本 commit」；`nm/zen` 是 NickelMenu 的選單項目）；Zen Management 打包時把它放進 .app（下載不到 release 時的備用） |
+| `mise run build` | 只編譯並組好 `target/zen-dist/`（`zen/` 對應裝置上的 `.adds/zen/`，含 `VERSION`：「版本 commit」；`nm/zen` 是 NickelMenu 的選單項目與按鈕的名字、圖示設定；圖示的 SVG 在 `packaging/kobo/nm/`，這裡用 resvg 畫成 PNG）；Zen Management 打包時把它放進 .app（下載不到 release 時的備用） |
 | `mise run release` | 重新編譯、把 `target/zen-dist/` 壓成 `zen-dist.tar.gz`，發佈成 GitHub release `v<Cargo.toml 的版本>`；Zen Management 的「安裝 Zen」預設下載最新 release 的這個檔（檔名固定）。要先 commit 並 push 到 `master`，同一個版本只發佈一次，再發佈先升 `version` |
 
 | `mise run sim -- <參數>` | 模擬器（下一節） |
@@ -51,7 +51,7 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 
 ## 在 Kobo 上
 
-- 裝置上的程式：`/mnt/onboard/.adds/zen/`（`zen`、`zen.sh`、`fonts/`、`LICENSE`），NickelMenu 的項目在 `/mnt/onboard/.adds/nm/zen`。
+- 裝置上的程式：`/mnt/onboard/.adds/zen/`（`zen`、`zen.sh`、`fonts/`、`icons/`、`LICENSE`），NickelMenu 的項目在 `/mnt/onboard/.adds/nm/zen`。
   `mise run kobo` 只新增或覆蓋這些檔，不刪裝置上的任何東西。設定、書與書目照 XDG 放在 `/mnt/onboard` 底下（`formats.md`）。
 - `zen.sh`（`packaging/kobo/`）先把自己複製到 `/tmp` 再執行，停掉 Nickel 與 Wi-Fi、執行 Zen；Zen 要連線到電腦時分享儲存空間、結束後再開 Zen，其他時候重新開機或把 Nickel 開回來；輸出在 `.local/state/zen/zen.log`（上一次的改名成 `zen.log.old`），含選到的輸入裝置、觸控面板範圍、開頭 20 筆觸控事件、第一次出現筆之後的 80 筆原始事件、手寫模式的開關與在線上的核心、USB 線的接上與拔掉（各電源的 `online`）與連線到電腦的每一步、
   所有電源裝置與選到的電池、每次休眠與醒來的 `wakeup_count`／`pm_wakeup_irq` 與醒來後收到的輸入（實機除錯用）。

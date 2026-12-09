@@ -24,6 +24,8 @@ rust = { version = "1.100.0", components = "clippy,rustfmt,llvm-tools", targets 
 # 二進位素材（.gitattributes）與 commit 前的密鑰掃描（.config/git/betterleaks.toml）
 "aqua:git-lfs/git-lfs" = "3.8.1"
 "aqua:betterleaks/betterleaks" = "1.10.1"
+# 把 NickelMenu 按鈕的 SVG 圖示畫成 PNG（packaging/build.sh）
+"aqua:linebender/resvg" = "0.50.0"
 
 [env]
 ZEN_TARGET = "armv7-unknown-linux-musleabihf"

@@ -21,8 +21,9 @@ Kobo Sage 專用的電子書閱讀器。從 Kobo 的 NickelMenu 啟動，取代�
 
 ## 安裝
 
-需要 [NickelMenu](https://pgaskin.net/NickelMenu/)。一般用 [Zen Management](https://github.com/chenshenyi/ZenManagement) 的「安裝 Zen」：
-它會下載[最新的 release](https://github.com/chenshenyi/Zen/releases/latest)（`zen-dist.tar.gz`）裝到 Kobo。
+Zen 從 [NickelMenu](https://pgaskin.net/NickelMenu/) 啟動。一般用 [Zen Management](https://github.com/chenshenyi/ZenManagement) 的「安裝 Zen」：
+它會下載[最新的 release](https://github.com/chenshenyi/Zen/releases/latest)（`zen-dist.tar.gz`）裝到 Kobo；Kobo 上沒有 NickelMenu 時一起放它的安裝檔，
+退出 USB 後 Kobo 會先安裝 NickelMenu 並重新開機。之後點主畫面底下的「Zen」（NickelMenu 的按鈕，換成 Zen 的名字與圖示）。
 
 從原始碼編譯要 [mise](https://mise.jdx.dev)。Kobo 以 USB 接上 Mac 後：
 
@@ -31,7 +32,7 @@ mise install
 mise run kobo
 ```
 
-會編譯、複製到 Kobo 的 `.adds/zen/` 並退出。之後在 Kobo 主畫面的 NickelMenu 選「Zen」。
+會編譯、複製到 Kobo 的 `.adds/zen/` 並退出（要先自己裝好 NickelMenu）。之後點 Kobo 主畫面底下的「Zen」。
 
 ## 使用
 
@@ -57,7 +58,8 @@ mise run kobo
 
 ## 已知限制
 
-- 只支援 Kobo Sage。需要 NickelMenu。
+- 只支援 Kobo Sage。需要 NickelMenu；底下按鈕的名字與圖示用的是 NickelMenu 的實驗性設定，NickelMenu 改版後可能變回原本的樣子（功能不受影響）。
+- 點「Zen」按鈕會先跳出只有一項的選單，要再點一次（NickelMenu 的按鈕一律先開選單）。
 - 有問題時看 `.local/state/zen/zen.log`（上一次執行的在 `zen.log.old`）。
 - 舊版放在 `.adds/zen/` 的設定、進度、筆跡，第一次啟動新版時搬到新的位置。
 - 在 Zen 裡連線到電腦還沒在實機確認；失敗時 Zen 會顯示原因，記錄檔有細節，可以先離開 Zen 再用 Kobo 原本的方式連線。
