@@ -51,3 +51,34 @@ pub(super) fn configured_tabs(names: &[String]) -> Vec<Tab> {
     }
     tabs
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fmt::Write as _;
+
+    use super::*;
+    use crate::data::settings::TABS;
+
+    /// 分頁列可選的按鈕清單（`packaging/kobo/tabs.toml`，裝在 `.adds/zen/tabs.toml`）：
+    /// Zen Management 照這份列選項與預設，不自己寫死。改了 `TABS`、名稱或預設就要更新那個檔（測試會比對）
+    fn choices_file() -> String {
+        let quoted = |names: &[&str]| names.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ");
+        let mut entries = String::new();
+        for (name, label) in TABS.iter().filter_map(|name| tab(name).map(|(_, label, _)| (name, label))) {
+            let _infallible = write!(entries, "\n[[tab]]\nname = \"{name}\"\nlabel = \"{label}\"\n");
+        }
+        format!(
+            "# 閱讀時下方分頁列可放的按鈕，由 Zen 的 src/ui/reader/tabs.rs 產生（測試會比對）。\n\
+             # Zen Management 照這份列選項：name 寫進 settings.toml 的 tabs，label 是畫面上的文字。\n\
+             version = 1\nmax = {MAX_TABS}\ndefault = [{}]\n{entries}",
+            quoted(&DEFAULT_TABS)
+        )
+    }
+
+    #[test]
+    fn the_shipped_choices_file_matches_the_tabs() {
+        let shipped = include_str!("../../../packaging/kobo/tabs.toml");
+        assert_eq!(shipped, choices_file(), "packaging/kobo/tabs.toml 要照 choices_file() 更新");
+        assert!(TABS.iter().all(|name| tab(name).is_some()), "每個 TABS 都要有按鈕");
+    }
+}

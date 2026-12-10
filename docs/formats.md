@@ -12,6 +12,8 @@
 | 狀態 `$XDG_STATE_HOME/zen/` | `/mnt/onboard/.local/state/zen/` | `zen.log`、`zen.log.old`、`.reboot`、`.poweroff`、`.usb` |
 
 程式本身在 `/mnt/onboard/.adds/zen/`（NickelMenu 的慣例，內容見 [development.md](development.md)）。
+其中 `tabs.toml` 是分頁列可選的按鈕（`version`、`max`、`default`，每個 `[[tab]]` 有 `name` 與 `label`），
+Zen Management 照它列 `tabs` 的選項與預設，不自己寫死；內容由 `src/ui/reader/tabs.rs` 決定，測試比對。
 舊版放在 `.adds/zen/` 的 `settings.toml`、`progress/`、`ink/` 第一次啟動時搬到上面的位置（新位置已經有的不覆蓋），
 舊的 `library.json`（當時只是找書的快取）刪掉。
 
