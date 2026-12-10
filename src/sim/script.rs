@@ -419,6 +419,21 @@ mod tests {
     }
 
     #[test]
+    fn reading_a_page_does_not_wake_for_the_clock() {
+        let temporary = tempfile::tempdir().unwrap();
+        let library = Paths::under(temporary.path()).books;
+        fs::create_dir_all(&library).unwrap();
+        fs::write(library.join("講義.pdf"), pdf::sample(2)).unwrap();
+        let mut app = app(temporary.path());
+        let report = run(&mut app, "tap 700 200\nidle 300\ntap 700 1000\nidle 300\n", temporary.path()).unwrap();
+        let reading = report.first().unwrap();
+        assert!(reading.contains("定時醒來 0 次"), "停在一頁不用醒來：{reading}");
+        assert!(reading.contains("重畫 0 次"), "{reading}");
+        let chrome = &report[1];
+        assert!(chrome.contains("定時醒來 5 次"), "叫出上方列（有時鐘）就每分鐘換：{chrome}");
+    }
+
+    #[test]
     fn script_errors_name_the_line() {
         let temporary = tempfile::tempdir().unwrap();
         let mut app = app(temporary.path());
