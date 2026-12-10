@@ -1,4 +1,4 @@
-//! 上方列（返回、標題、時間與電量、按鈕）與下方的翻頁列。
+//! 上方列（返回、標題、時間與電量、按鈕；清單用的不畫時間與電量）與下方的翻頁列。
 
 use super::hits::Hits;
 use super::text::{Align, icon, label};
@@ -56,14 +56,38 @@ fn status_width(context: &Context, (clock, battery): (&Option<String>, &Option<S
     width
 }
 
-/// 上方列；`buttons` 由左到右排在右側
+/// 上方列；`buttons` 由左到右排在右側，按鈕左邊是時間與電量
 pub fn top_bar<T: Clone>(
     canvas: &mut Canvas,
     context: &Context,
     rect: Rect,
-    (back, title): (Option<T>, &str),
+    heading: (Option<T>, &str),
     buttons: &[(Icon, T)],
     hits: &mut Hits<T>,
+) {
+    draw_bar(canvas, context, rect, heading, (buttons, None), hits, true);
+}
+
+/// 不畫時間與電量的上方列；`selected` 是 `buttons` 裡目前所在的那一個（反白，點了不算）
+pub fn plain_bar<T: Clone>(
+    canvas: &mut Canvas,
+    context: &Context,
+    rect: Rect,
+    heading: (Option<T>, &str),
+    (buttons, selected): (&[(Icon, T)], Option<usize>),
+    hits: &mut Hits<T>,
+) {
+    draw_bar(canvas, context, rect, heading, (buttons, selected), hits, false);
+}
+
+fn draw_bar<T: Clone>(
+    canvas: &mut Canvas,
+    context: &Context,
+    rect: Rect,
+    (back, title): (Option<T>, &str),
+    (buttons, selected): (&[(Icon, T)], Option<usize>),
+    hits: &mut Hits<T>,
+    status: bool,
 ) {
     canvas.fill_rect(rect, WHITE);
     let (inner, line) = rect.split_bottom(THICK);
@@ -77,13 +101,18 @@ pub fn top_bar<T: Clone>(
     } else {
         remaining = remaining.split_left(PADDING).1;
     }
-    for (which, target) in buttons.iter().rev() {
+    for (position, (which, target)) in buttons.iter().enumerate().rev() {
         let (before, button) = remaining.split_right(BAR_HEIGHT);
-        icon(canvas, &context.icons, *which, button, ICON_SIZE, BLACK);
-        hits.push(button, target.clone());
+        if selected == Some(position) {
+            canvas.fill_rect(button.inset(THICK * 2), BLACK);
+            icon(canvas, &context.icons, *which, button, ICON_SIZE, WHITE);
+        } else {
+            icon(canvas, &context.icons, *which, button, ICON_SIZE, BLACK);
+            hits.push(button, target.clone());
+        }
         remaining = before;
     }
-    let (clock, battery) = status_text(context.status);
+    let (clock, battery) = if status { status_text(context.status) } else { (None, None) };
     let width = status_width(context, (&clock, &battery));
     if width > 0 {
         let (before, mut area) = remaining.split_right(width + PADDING);

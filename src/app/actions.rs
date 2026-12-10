@@ -51,6 +51,7 @@ impl<P: Platform> App<P> {
             | Action::GoToEntry(_)
             | Action::ShowBookmarks
             | Action::ShowJumps
+            | Action::AddJump
             | Action::EditJump(_)
             | Action::GoToBookmark(_)
             | Action::ShowDisplay

@@ -59,7 +59,7 @@ fn jumps(app: &App<Simulator>) -> Vec<Jump> {
     app.context().library.progress.values().next().map_or_else(Vec::new, |progress| progress.jumps.clone())
 }
 
-/// 讀譜：在第 5 頁放一個跳回第 2 頁的標記，一碰到頁尾的標記就跳過去；在書籤清單上方的跳轉標記清單改名、刪掉
+/// 讀譜：在第 5 頁放一個跳回第 2 頁的標記，一碰到頁尾的標記就跳過去；在跳轉標記清單改名、刪掉
 #[test]
 fn a_jump_mark_is_placed_on_one_page_and_jumps_to_another() {
     let temporary = tempfile::tempdir().unwrap();
@@ -74,8 +74,10 @@ fn a_jump_mark_is_placed_on_one_page_and_jumps_to_another() {
     // 打開、叫出上下列、用進度條到第 5 頁（75%）
     run(&mut app, "tap 700 200\ntap 720 900\ntap 1076 1722\n", root).unwrap();
     assert_eq!(page(&app), Some(Position::Page { page: 4 }));
-    // 分頁列第六格「跳轉」→ 標記模式；從進度條滑到 25%（第 2 頁）、翻頁鍵往後再往前（上下列還在）
-    run(&mut app, "tap 1296 1854\nswipe 1076 1722 481 1722\npress forward\npress backward\n", root).unwrap();
+    // 分頁列第六格「跳轉」→ 跳轉標記清單，第一項「新增」→ 標記模式；
+    // 從進度條滑到 25%（第 2 頁）、翻頁鍵往後再往前（上下列還在）
+    run(&mut app, "tap 1296 1854\ntap 700 190\nswipe 1076 1722 481 1722\npress forward\npress backward\n", root)
+        .unwrap();
     assert_eq!(page(&app), Some(Position::Page { page: 1 }));
     // 標記模式的分頁列：取消、確認標記；確認後選第一個名稱（頁數）
     run(&mut app, "tap 1080 1854\ntap 700 190\n", root).unwrap();
@@ -92,10 +94,11 @@ fn a_jump_mark_is_placed_on_one_page_and_jumps_to_another() {
     // 回到第 5 頁；長按標記也是一碰到就跳（沒有長按選單）
     run(&mut app, "tap 720 900\ntap 1076 1722\ntap 720 900\nhold 140 1878\n", root).unwrap();
     assert_eq!(page(&app), Some(Position::Page { page: 1 }));
-    // 分頁列「書籤」→ 上方列的跳轉標記鍵（目錄鍵左邊）→ 第一個標記 → 改名 → 「反覆」
-    run(&mut app, "tap 720 900\ntap 360 1854\ntap 1242 66\ntap 700 190\ntap 700 190\ntap 700 310\n", root).unwrap();
+    // 分頁列「書籤」→ 右上角的跳轉標記鍵（最右邊）→ 第一個標記（「新增」下面）→ 改名 → 「反覆」
+    run(&mut app, "tap 720 900\ntap 360 1854\ntap 1374 66\ntap 700 310\ntap 700 190\ntap 700 310\n", root).unwrap();
     assert_eq!(jumps(&app)[0].name, "反覆", "改名");
-    run(&mut app, "tap 360 1854\ntap 1242 66\ntap 700 190\ntap 700 310\n", root).unwrap();
+    // 分頁列「跳轉」→ 第一個標記 → 刪除
+    run(&mut app, "tap 1296 1854\ntap 700 310\ntap 700 310\n", root).unwrap();
     assert!(jumps(&app).is_empty(), "刪掉");
 }
 
@@ -118,8 +121,8 @@ fn the_bookmark_list_jumps_back_to_a_bookmark() {
     // 分頁列第二格「書籤」→ 清單；第一列是那個書籤
     run(&mut app, "tap 360 1854\ntap 700 190\n", root).unwrap();
     assert_eq!(page(&app), Some(marks[0]), "回到書籤的位置");
-    // 目錄上方列的書籤鍵也能打開清單（目錄 → 書籤 → 第一項）
-    run(&mut app, "tap 720 900\ntap 779 1722\ntap 120 1854\ntap 1374 66\ntap 700 190\n", root).unwrap();
+    // 目錄右上角的書籤鍵（中間）也能打開清單（目錄 → 書籤 → 第一項）；目錄自己的鍵（最左）反白、點了沒反應
+    run(&mut app, "tap 720 900\ntap 779 1722\ntap 120 1854\ntap 1110 66\ntap 1242 66\ntap 700 190\n", root).unwrap();
     assert_eq!(page(&app), Some(marks[0]));
 }
 

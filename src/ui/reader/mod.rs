@@ -204,7 +204,7 @@ impl Reader {
             }
             Target::Rotate => vec![Command::Act(Action::Rotate)],
             Target::Flip => vec![Command::Act(Action::Flip)],
-            Target::Jumps => self.start_marking(),
+            Target::Jumps => vec![Command::Act(Action::ShowJumps)],
             Target::ConfirmMark => self.confirm_mark(),
             Target::CancelMark => self.cancel_marking(context),
             Target::Jump(index) => self.jump(index, context),
@@ -362,8 +362,8 @@ impl Screen for Reader {
             Action::ShowContents => {
                 // 沒有目錄也打開清單（寫「這本書沒有目錄」），上方列的書籤鍵照樣能切到書籤清單
                 let entries = self.document.contents();
-                let contents = Contents::new(entries, self.document.current_entry())
-                    .with_buttons(vec![(Icon::Bookmark, Action::ShowBookmarks)]);
+                let contents =
+                    Contents::new(entries, self.document.current_entry()).with_buttons(bookmarks::list_buttons(0));
                 vec![Command::Push(Box::new(contents))]
             }
             Action::ShowBookmarks => vec![self.bookmark_list(context)],
@@ -385,6 +385,7 @@ impl Screen for Reader {
             Action::ShowJumps => vec![self.jump_list(context)],
             Action::EditJump(index) => self.jump_edit(index),
             Action::NameJump(name) => self.name_jump(name, context),
+            Action::AddJump => self.start_marking(),
             Action::RenameJump(index) => self.rename_jump(index),
             Action::DeleteJump(index) => self.delete_jump(index, context),
             Action::Sort(_)
