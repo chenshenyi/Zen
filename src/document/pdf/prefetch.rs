@@ -2,18 +2,14 @@
 //! 新的清單取代還沒畫的舊清單；正在畫的那頁畫完照樣送回。擁有者丟掉 `Prefetcher` 時執行緒自己結束。
 
 use std::collections::VecDeque;
-use std::sync::atomic::AtomicU32;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
 
 use super::PdfFile;
-use crate::base::timing::Laps;
 use crate::render::graphics::Canvas;
 
 /// 第幾頁（從 0 開始）、放進多大的範圍
 pub type Request = (usize, (i32, i32));
-
-static RENDERS: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Debug)]
 pub struct Prefetcher {
@@ -93,9 +89,7 @@ fn work(file: &PdfFile, inbox: &Receiver<Vec<Request>>, outbox: &Sender<(Request
             queue = VecDeque::from(list);
         }
         let Some((page, bounds)) = queue.pop_front() else { continue };
-        let laps = Laps::start();
         let canvas = pdf.as_ref().and_then(|pdf| file.render(pdf, page, bounds));
-        laps.report(&RENDERS, format_args!("背景畫 PDF 第 {} 頁", page + 1));
         if outbox.send(((page, bounds), canvas)).is_err() {
             return;
         }

@@ -10,7 +10,6 @@ pub mod screen;
 mod tests;
 
 use std::collections::VecDeque;
-use std::sync::atomic::AtomicU32;
 use std::time::Duration;
 
 pub use context::Context;
@@ -18,7 +17,6 @@ pub use platform::{Platform, Status, Woke};
 pub use screen::{Action, Command, Refresh, Screen};
 
 use crate::base::geometry::Rect;
-use crate::base::timing::Laps;
 use crate::input::gesture::{Gesture, Recognizer};
 use crate::input::{Button, Input, Phase, Seconds};
 use crate::render::graphics::Canvas;
@@ -89,9 +87,9 @@ pub struct App<P: Platform> {
     dimmed: bool,
     /// 從什麼時候開始睡、一直沒有使用者叫醒（沒人叫醒的醒來、醒著又睡回去都接著算）；到 `power-off-after` 就關機
     asleep_since: Option<Seconds>,
-    /// 醒著時做了多少事（耗電的記錄）；上一次寫進記錄的那段
+    /// 醒著時做了多少事（模擬器量耗電用）；上一段（休眠或離開前）
     activity: Activity,
-    logged_activity: Activity,
+    previous_activity: Activity,
 }
 
 /// 要限制間隔的手勢：點擊、長按、滑動、翻頁鍵放開（畫面在放開時翻頁；手寫筆、橡皮擦不限）
@@ -128,7 +126,7 @@ impl<P: Platform> App<P> {
             dimmed: false,
             asleep_since: None,
             activity: Activity::default(),
-            logged_activity: Activity::default(),
+            previous_activity: Activity::default(),
         };
         app.last_input = app.platform.now();
         app.activity = Activity::new(app.last_input);
@@ -405,7 +403,7 @@ impl<P: Platform> App<P> {
     /// 要離開 Zen（結束、重新開機、連線到電腦）：先寫進還沒寫的改動
     fn finish(&mut self, outcome: Outcome) {
         self.persist();
-        self.log_activity("離開");
+        self.end_activity();
         self.outcome = Some(outcome);
     }
 
@@ -417,8 +415,6 @@ impl<P: Platform> App<P> {
 
     /// 重畫整個畫面，送出有變的部分（`Full` 一律送整個畫面）
     pub fn redraw(&mut self, refresh: Refresh) {
-        static REDRAWS: AtomicU32 = AtomicU32::new(0);
-        let mut laps = Laps::start();
         self.activity.redraws += 1;
         let (width, height) = self.platform.size();
         if (self.canvas.width(), self.canvas.height()) != (width, height) {
@@ -431,13 +427,10 @@ impl<P: Platform> App<P> {
         for screen in self.stack.iter_mut().skip(first) {
             screen.draw(&mut self.canvas, &self.context);
         }
-        laps.lap("畫");
         let changed =
             if refresh == Refresh::Full { Some(self.canvas.rect()) } else { self.canvas.changed_rect(&self.shown) };
-        laps.lap("比對");
         if let Some(rect) = changed {
             self.send(rect, refresh);
-            laps.lap("送出");
             if self.shown.rect() == self.canvas.rect() {
                 self.shown.copy_rect(&self.canvas, rect);
             } else {
@@ -448,8 +441,6 @@ impl<P: Platform> App<P> {
                 top.idle(&self.context);
                 self.activity.prepares += 1;
             }
-            laps.lap("準備");
         }
-        laps.report(&REDRAWS, format_args!("重畫（{refresh:?}）"));
     }
 }

@@ -4,4 +4,3 @@ pub mod geometry;
 pub mod log;
 pub mod numeric;
 pub mod storage;
-pub mod timing;

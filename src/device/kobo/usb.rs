@@ -70,23 +70,6 @@ fn read(folder: &Path, name: &str) -> String {
     fs::read_to_string(folder.join(name)).unwrap_or_default().trim().to_owned()
 }
 
-/// 各電源的類型、`online` 與 `status`，給記錄檔
-fn report(folders: &[PathBuf]) -> String {
-    folders
-        .iter()
-        .map(|folder| {
-            let name = folder.file_name().unwrap_or_default().to_string_lossy();
-            format!(
-                "{name}（{}）online={} status={}",
-                read(folder, "type"),
-                read(folder, "online"),
-                read(folder, "status")
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("、")
-}
-
 /// 開始看 USB 線；找不到 USB 電源時只寫記錄檔（選單裡的「連線到電腦」還是能用）
 pub fn spawn(sender: &Sender<Input>) {
     let mut folders: Vec<PathBuf> = fs::read_dir(POWER_SUPPLY)
@@ -102,8 +85,6 @@ pub fn spawn(sender: &Sender<Input>) {
     thread::spawn(move || {
         let mut online = usb_online(&read(&usb, "online"));
         let socket = uevent_socket();
-        let how = if socket.is_some() { "等 uevent" } else { "開不了 netlink，每秒讀一次" };
-        warn(&format!("USB：{}（{how}），一開始 {}", usb.display(), report(&folders)));
         loop {
             match &socket {
                 Some(socket) => wait_power_event(socket),
@@ -114,7 +95,6 @@ pub fn spawn(sender: &Sender<Input>) {
                 continue;
             }
             online = now;
-            warn(&format!("USB：{}；{}", if now { "接上" } else { "拔掉" }, report(&folders)));
             if sender.send(Input::Usb(now)).is_err() {
                 return;
             }

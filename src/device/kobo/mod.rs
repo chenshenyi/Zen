@@ -93,7 +93,6 @@ impl Kobo {
             let Some(left) = limit.checked_sub(woke.elapsed()) else { return by_user };
             // 直接讀通道：`next` 會先交出留下來的輸入，在這裡會一直拿到同一個
             let Some(input) = self.inputs.recv_timeout(left).ok() else { return by_user };
-            warn(&format!("醒來後的輸入：{input:?}"));
             if matches!(input, Input::Usb(_)) {
                 self.kept.set(Some(input));
             }
@@ -165,7 +164,6 @@ impl Platform for Kobo {
         if !on && mem::take(&mut self.opened_core) {
             power::offline_second_core();
         }
-        warn(if on { "手寫模式：開" } else { "手寫模式：關" });
     }
 
     fn rotate(&mut self, rotation: u8) {
@@ -197,7 +195,7 @@ impl Platform for Kobo {
         while self.inputs.try_recv().is_ok() {}
         power::prepare_suspend(self.light);
         thread::sleep(SETTLE);
-        let (fell_asleep, battery) = (self.now(), power::status().battery);
+        let fell_asleep = self.now();
         let deadline = limit.map(|limit| fell_asleep + limit);
         let mut woke = Woke::Restless;
         for attempt in 1..=ATTEMPTS {
@@ -209,21 +207,18 @@ impl Platform for Kobo {
                 }
                 power::set_wake_alarm(Some(whole_seconds(left)));
             }
-            warn(&format!("休眠（第 {attempt} 次）：{}", power::wake_report()));
-            let started = self.now();
             if let Err(error) = power::enter_suspend() {
-                warn(&format!("休眠被拒絕（第 {attempt} 次）：{error}"));
+                // 剛按過電源鍵時常被拒絕一次，隔一秒再試；全部被拒絕才記下
+                if attempt == ATTEMPTS {
+                    warn(&format!("休眠被拒絕：{error}"));
+                }
                 thread::sleep(RETRY);
                 continue;
             }
-            let slept = self.now() - started;
-            warn(&format!("醒來：{}", power::wake_report()));
             if self.woken_by_user() {
-                warn(&format!("醒來：睡了 {slept:.1} 秒，使用者叫醒"));
                 woke = Woke::User;
                 break;
             }
-            warn(&format!("醒來：睡了 {slept:.1} 秒，沒有按鍵或觸控，再睡一次（第 {attempt} 次）"));
         }
         if woke == Woke::Restless && deadline.is_some_and(|deadline| self.now() >= deadline) {
             woke = Woke::Timeout;
@@ -233,9 +228,6 @@ impl Platform for Kobo {
         }
         // 要關機時不開前光
         power::finish_suspend(if woke == Woke::Timeout { Light { on: false, ..self.light } } else { self.light });
-        // 休眠時的耗電：睡多久、電量從多少到多少
-        let hours = (self.now() - fell_asleep) / 3600.0;
-        warn(&format!("休眠結束（{woke:?}）：共 {hours:.2} 小時，電量 {battery:?} → {:?}", power::status().battery));
         woke
     }
 }

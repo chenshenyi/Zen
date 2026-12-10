@@ -1,13 +1,10 @@
 //! 醒著的時候做了多少事：定時醒來幾次、處理幾批輸入、重畫幾次、送了幾次螢幕更新（各種方式、面積）、
-//! 閒下來預先準備幾次。電子紙更新與 CPU 醒來是主要的耗電，休眠前、離開前與醒著每滿一小時寫一行記錄，
-//! 看哪個行為最多（`docs/development.md`「耗電」）。
+//! 閒下來預先準備幾次。電子紙更新與 CPU 醒來是主要的耗電；模擬器的 `idle` 指令用它看哪個行為最多
+//! （`docs/development.md`「耗電」）。只計數、不寫記錄檔。
 
 use crate::app::Refresh;
 use crate::base::geometry::Rect;
 use crate::input::Seconds;
-
-/// 醒著超過這麼久（秒）就先寫一行、重新算
-pub const REPORT_EVERY: Seconds = 3600.0;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Activity {

@@ -30,28 +30,20 @@ const POWER: [&str; 3] = [
 ];
 /// 有任一個就讀的按鍵：翻頁、電源、皮套
 const KEYS: [u16; 5] = [193, 194, 116, 59, 35];
-/// 開頭這麼多筆觸控事件寫進記錄檔（實機除錯用）
-const LOGGED_EVENTS: usize = 20;
-/// 第一次出現筆之後，這麼多筆原始事件寫進記錄檔（看懸停、壓力怎麼回報）
-const LOGGED_PEN_EVENTS: usize = 80;
-const TOOL_TYPE: u16 = 0x37;
-const TOOL_PEN: i32 = 1;
 /// 筆抬起、等著看會不會接回時，觸控執行緒多久醒來一次（毫秒）；其他時候一直等到有輸入
 const WAKE_MILLISECONDS: i32 = 100;
 
-/// 開好的輸入裝置與記錄檔用的名稱
-type Opened = (File, String);
+/// 開好的輸入裝置
+type Opened = File;
 
 fn first_existing(paths: &[&str]) -> Option<Opened> {
     let path = paths.iter().find(|path| Path::new(path).exists())?;
-    let file = File::open(path).map_err(|error| warn(&format!("開不了 {path}：{error}"))).ok()?;
-    Some((file, (*path).to_owned()))
+    File::open(path).map_err(|error| warn(&format!("開不了 {path}：{error}"))).ok()
 }
 
 fn open(device: &Device) -> Option<Opened> {
     let path = device.path();
-    let file = File::open(&path).map_err(|error| warn(&format!("開不了 {path}：{error}"))).ok()?;
-    Some((file, format!("{}（{path}）", device.name)))
+    File::open(&path).map_err(|error| warn(&format!("開不了 {path}：{error}"))).ok()
 }
 
 /// 觸控面板與按鍵裝置；先依 `/proc/bus/input/devices` 回報的功能找，找不到才用固定路徑
@@ -113,18 +105,14 @@ const fn transform(rotation: u8, (width, height): (i32, i32), scale: (f32, f32))
 /// 開始讀所有輸入裝置；`rotation` 是驅動的旋轉值（主執行緒轉向時更新），`portrait` 是直式寬高
 pub fn spawn(sender: &Sender<Input>, rotation: &Arc<AtomicU8>, portrait: (i32, i32)) {
     let (touch, keys) = find_devices();
-    if let Some((mut file, label)) = touch {
+    if let Some(mut file) = touch {
         // 面板的 X 對到直式的高、Y 對到直式的寬（見 docs/hardware.md「觸控與手寫筆」）
         let (x, y) = (maximum(&file, ABS_MT_POSITION_X), maximum(&file, ABS_MT_POSITION_Y));
-        warn(&format!("觸控：{label}，面板範圍 X 0～{x}、Y 0～{y}"));
         let scale = (scale(x, portrait.1), scale(y, portrait.0));
         let (sender, rotation) = (sender.clone(), Arc::clone(rotation));
         thread::spawn(move || {
             let mut touches = Touches::default();
             let mut output = Vec::new();
-            let mut logged = 0;
-            // 還要記幾筆筆的原始事件；筆出現之前是 None
-            let mut pen_left: Option<usize> = None;
             loop {
                 // 沒有等著定案的筆時一直等（-1），不定時醒來：閒著時這條執行緒不耗電
                 let wait = if touches.waiting() { WAKE_MILLISECONDS } else { -1 };
@@ -133,25 +121,11 @@ pub fn spawn(sender: &Sender<Input>, rotation: &Arc<AtomicU8>, portrait: (i32, i
                         warn("觸控面板讀不到資料，停止讀取");
                         break;
                     };
-                    if logged < LOGGED_EVENTS {
-                        logged += 1;
-                        warn(&format!("觸控事件 {} {:#x} {}", event.kind, event.code, event.value));
-                    }
-                    if pen_left.is_none() && event.code == TOOL_TYPE && event.value == TOOL_PEN {
-                        pen_left = Some(LOGGED_PEN_EVENTS);
-                    }
-                    if let Some(left) = pen_left.as_mut().filter(|left| **left > 0) {
-                        *left -= 1;
-                        warn(&format!("筆事件 {:.3} {} {:#x} {}", event.time, event.kind, event.code, event.value));
-                    }
                     touches.feed(event, transform(rotation.load(Ordering::Relaxed), portrait, scale), &mut output);
                 } else {
                     touches.flush(now(), &mut output);
                 }
                 for input in mem::take(&mut output) {
-                    if logged < LOGGED_EVENTS {
-                        warn(&format!("觸控輸入 {input:?}"));
-                    }
                     if sender.send(input).is_err() {
                         return;
                     }
@@ -161,8 +135,7 @@ pub fn spawn(sender: &Sender<Input>, rotation: &Arc<AtomicU8>, portrait: (i32, i
     } else {
         warn("找不到觸控面板");
     }
-    for (mut file, label) in keys {
-        warn(&format!("按鍵：{label}"));
+    for mut file in keys {
         let (sender, rotation) = (sender.clone(), Arc::clone(rotation));
         thread::spawn(move || {
             while let Some(event) = read_event(&mut file) {
