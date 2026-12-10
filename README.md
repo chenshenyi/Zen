@@ -7,7 +7,7 @@ Kobo Sage 專用的電子書閱讀器。從 Kobo 的 NickelMenu 啟動，取代�
   Zen 依任一欄位排序、篩選，顯示閱讀進度。
 - EPUB：繁體中文優先的排版（標點禁則、段首縮排），可切換直排（由上往下、由右往左，西文轉向）；可調字級、行高、段距、留白，有目錄、書籤與進度條。
 - PDF：預先準備下一頁，PDF 的大綱當作目錄；可用 Kobo Stylus 在頁面上畫線、用橡皮擦鍵整筆擦掉。
-- 前光亮度與色溫、螢幕旋轉、休眠（可放自己的螢幕保護圖，沒操作一段時間先關前光、再自動休眠）、重新開機、連線到電腦、回到 Kobo 原廠介面。
+- 前光亮度與色溫、螢幕旋轉、休眠（可放自己的螢幕保護圖，沒操作一段時間先關前光、再自動休眠，睡太久沒人叫醒就關機）、重新開機、連線到電腦、回到 Kobo 原廠介面。
 
 > 開發中。
 
@@ -46,7 +46,8 @@ Zen 從 [NickelMenu](https://pgaskin.net/NickelMenu/) 啟動。一般用 [Zen Ma
 - 書放在 Kobo 的 `.local/share/zen/books/`，書目（各書的欄位）是同一層的 `library.json`；平常用 Zen Management 匯入與編輯。
   直接把 EPUB、PDF 複製進 `books/` 也可以，沒有書目的書用檔名顯示。
 - 螢幕保護圖放在 `.local/share/zen/screensaver/`（PNG、JPEG），平常用 Zen Management 的「螢幕保護」頁加入與移除；每次休眠挑一張。
-- 沒操作 10 分鐘自動休眠；也可以設定沒操作幾分鐘先關前光（預設不關，一碰就開回來）。兩個都在 Zen Management 的「設定」頁改，0 是不做；筆的粗細等其他設定在 `.config/zen/settings.toml`（格式見 [docs/formats.md](docs/formats.md)）。
+- 沒操作 10 分鐘自動休眠；也可以設定沒操作幾分鐘先關前光（預設不關，一碰就開回來）。兩個都在 Zen Management 的「設定」頁改，0 是不做。
+  休眠後 24 小時沒人叫醒就自動關機（螢幕停在「已關機」，按住電源鍵開機回到 Kobo），時數是 `settings.toml` 的 `power-off-after`，0 不關機；筆的粗細等其他設定在 `.config/zen/settings.toml`（格式見 [docs/formats.md](docs/formats.md)）。
 - 有問題時看 `.local/state/zen/zen.log`（上一次執行的在 `zen.log.old`）。
 
 ## 已知限制

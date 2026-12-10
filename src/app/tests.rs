@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use super::{App, Context, Platform};
+use super::{App, Context, Outcome, Platform};
 use crate::data::paths::Paths;
 use crate::render::text::Font;
 use crate::sim::Simulator;
@@ -46,6 +46,25 @@ fn wakes_only_when_the_clock_changes_or_sleep_is_due() {
     assert!((wake - 10.0).abs() < 0.3, "休眠（點了之後一分鐘）比下一個整分早：{wake}");
     let never = started(root, 0);
     assert!(never.next_wake() <= 60.5, "不自動休眠時只看時鐘");
+}
+
+#[test]
+fn it_powers_off_after_sleeping_too_long_without_being_woken() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let mut app = started(root, 10);
+    app.context.settings.power_off_after = 2;
+    app.platform_mut().sleeps_for = 3600.0;
+    run(&mut app, "press power\n", root).unwrap();
+    assert_eq!(app.outcome(), None, "睡一小時就被叫醒");
+    app.platform_mut().sleeps_for = 3.0 * 3600.0;
+    run(&mut app, "press power\n", root).unwrap();
+    assert_eq!(app.outcome(), Some(Outcome::PowerOff), "叫醒之後重新算，睡滿兩小時就關機");
+    let mut never = started(root, 10);
+    never.context.settings.power_off_after = 0;
+    never.platform_mut().sleeps_for = 1e9;
+    run(&mut never, "press power\n", root).unwrap();
+    assert_eq!(never.outcome(), None, "0 是不關機");
 }
 
 #[test]

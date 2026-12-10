@@ -17,6 +17,8 @@ const STATE_EXTENDED: &str = "/sys/power/state-extended";
 const STATE: &str = "/sys/power/state";
 const CPUS_ONLINE: &str = "/sys/devices/system/cpu/online";
 const SECOND_CORE: &str = "/sys/devices/system/cpu/cpu1/online";
+/// RTC 的鬧鐘：寫「+秒數」設定、寫 0 取消；響了會把機器從休眠叫醒
+const WAKE_ALARM: &str = "/sys/class/rtc/rtc0/wakealarm";
 
 fn write(path: &str, value: &str) {
     if let Err(error) = fs::write(path, value) {
@@ -112,6 +114,14 @@ pub fn wake_report() -> String {
         fs::read_to_string(path).map_or_else(|error| format!("（{error}）"), |text| text.trim().to_owned())
     };
     format!("wakeup_count {}、pm_wakeup_irq {}", read("/sys/power/wakeup_count"), read("/sys/power/pm_wakeup_irq"))
+}
+
+/// 設定 `seconds` 秒後把機器從休眠叫醒（先取消舊的：已經設了鬧鐘時核心不收新的）；`None` 只取消
+pub fn set_wake_alarm(seconds: Option<u64>) {
+    write(WAKE_ALARM, "0");
+    if let Some(seconds) = seconds {
+        write(WAKE_ALARM, &format!("+{}", seconds.max(1)));
+    }
 }
 
 /// 醒來之後：告訴驅動休眠結束、前光照原設定打開

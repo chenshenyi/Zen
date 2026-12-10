@@ -16,6 +16,17 @@ pub struct Status {
     pub clock: Option<(u8, u8)>,
 }
 
+/// 休眠怎麼結束的
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Woke {
+    /// 使用者叫醒（按鍵、碰螢幕、打開皮套、接上電腦）
+    User,
+    /// 一直自己醒來、沒人叫醒，不再睡回去，留在畫面上（App 沒操作一段時間後會再睡）
+    Restless,
+    /// 睡到時限都沒人叫醒
+    Timeout,
+}
+
 pub trait Platform {
     /// 目前方向下的畫面寬高
     fn size(&self) -> (usize, usize);
@@ -29,8 +40,8 @@ pub trait Platform {
     fn unix_time(&self) -> u64;
     /// 現在的時間，跟輸入事件的 `time` 同一個時鐘（用來判斷哪些輸入是忙的時候進來的）
     fn now(&self) -> Seconds;
-    /// 休眠，喚醒後才返回
-    fn suspend(&mut self);
+    /// 休眠，喚醒後才返回；`limit` 秒（真實時間）還沒人叫醒就醒來、回傳 `Woke::Timeout`
+    fn suspend(&mut self, limit: Option<Seconds>) -> Woke;
     /// 手寫模式：螢幕驅動改用手寫的快速更新（只對黑白快速模式有效）
     fn set_handwriting(&mut self, _on: bool) {}
 }

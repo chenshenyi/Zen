@@ -9,14 +9,14 @@
 | 設定 `$XDG_CONFIG_HOME/zen/` | `/mnt/onboard/.config/zen/` | `settings.toml` |
 | 資料 `$XDG_DATA_HOME/zen/` | `/mnt/onboard/.local/share/zen/` | `books/`（書檔）、`library.json`（書目）、`progress/`、`ink/`、`screensaver/` |
 | 快取 `$XDG_CACHE_HOME/zen/` | `/mnt/onboard/.cache/zen/` | `scan.json`（找書的快取，可以整個刪掉） |
-| 狀態 `$XDG_STATE_HOME/zen/` | `/mnt/onboard/.local/state/zen/` | `zen.log`、`zen.log.old`、`.reboot`、`.usb` |
+| 狀態 `$XDG_STATE_HOME/zen/` | `/mnt/onboard/.local/state/zen/` | `zen.log`、`zen.log.old`、`.reboot`、`.poweroff`、`.usb` |
 
 程式本身在 `/mnt/onboard/.adds/zen/`（NickelMenu 的慣例，內容見 [development.md](development.md)）。
 舊版放在 `.adds/zen/` 的 `settings.toml`、`progress/`、`ink/` 第一次啟動時搬到上面的位置（新位置已經有的不覆蓋），
 舊的 `library.json`（當時只是找書的快取）刪掉。
 
 Zen 寫的設定、進度、筆跡與 `scan.json` 都經 `base::storage::write_atomically`：先寫同一個資料夾的 `<檔名>.part`、fsync，
-再 rename 取代（`.reboot`、`.usb` 是空檔，直接建立）。讀不懂的檔案當作沒有（用預設值）並在記錄檔警告，不讓程式停下來。
+再 rename 取代（`.reboot`、`.poweroff`、`.usb` 是空檔，直接建立）。讀不懂的檔案當作沒有（用預設值）並在記錄檔警告，不讓程式停下來。
 
 | 檔案 | 誰寫 | 內容 |
 |---|---|---|
@@ -29,6 +29,7 @@ Zen 寫的設定、進度、筆跡與 `scan.json` 都經 `base::storage::write_a
 | `scan.json` | Zen | 書檔的路徑、大小、修改時間與識別碼，沒變的檔不重算識別碼 |
 | `zen.log` | `zen.sh` | 這次執行的記錄；上一次的改名成 `zen.log.old` |
 | `.reboot` | Zen | Zen 結束時要重新開機才會有；`zen.sh` 看到後刪掉並重新開機 |
+| `.poweroff` | Zen | Zen 休眠太久沒人叫醒、要關機才會有；`zen.sh` 看到後刪掉並關機 |
 | `.usb` | Zen | Zen 結束時要連線到電腦才會有；`zen.sh` 看到後刪掉、分享儲存空間，再開 Zen |
 
 ## 書的識別碼
@@ -98,6 +99,7 @@ Zen 存檔時整份重新產生（註解與不認得的鍵不會留下）。
 | `rotation` | `0` | 螢幕方向：0 直式，1～3 順時針轉 90 度的倍數 |
 | `tabs` | `["contents", "bookmarks", "display", "light", "rotate", "jumps"]` | 閱讀時下方分頁列的按鈕，由左到右，最多 6 個：`contents` 目錄、`bookmarks` 書籤清單、`display` 顯示調整、`light` 燈光調整、`rotate` 旋轉（順時針 90 度）、`flip` 翻轉（180 度）、`jumps` 跳轉。不認得的與重複的略過，一個都沒有時用預設 |
 | `sleep-after` | `10` | 多久沒操作（觸控、筆、按鍵）自動休眠，分鐘；0 不自動休眠。問要不要連線到電腦時不睡 |
+| `power-off-after` | `24` | 休眠後多久沒人叫醒就關機，小時；0 不關機。沒人叫醒的醒來、醒著又自動休眠都接著算，使用者叫醒或有輸入才重新算 |
 | `light-off-after` | `0` | 多久沒操作先關前光，分鐘；0 不關。只關燈不改 `[light]`，一有輸入或醒來就照設定開回來；比 `sleep-after` 長就等於不關。問要不要連線到電腦時不關 |
 | `[light]` `on`、`brightness`、`warmth` | `true`、`30`、`3` | 前光：亮度 0～100、色溫 0～10（0 最冷） |
 | `[sort]` `by` | `"recent"` | 書庫排序：`recent`（最近閱讀）、`added`（加入時間）、`file`（檔名）、`field`（自訂欄位） |

@@ -13,7 +13,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::AtomicU32;
 
 pub use context::Context;
-pub use platform::{Platform, Status};
+pub use platform::{Platform, Status, Woke};
 pub use screen::{Action, Command, Refresh, Screen};
 
 use crate::base::geometry::Rect;
@@ -31,6 +31,8 @@ pub enum Outcome {
     Reboot,
     /// 把儲存空間分享給電腦（啟動腳本做，拔線或電腦退出後再開 Zen）
     ShareUsb,
+    /// 休眠太久沒人叫醒（`power-off-after`）：關機
+    PowerOff,
 }
 
 /// 電源鍵按住超過這麼久（秒）才放開：離開 Zen、回到 Kobo 原本的系統（不靠觸控也能離開）
@@ -84,6 +86,8 @@ pub struct App<P: Platform> {
     last_input: Seconds,
     /// 沒操作太久、前光暫時關掉了（設定裡還是開的）
     dimmed: bool,
+    /// 從什麼時候開始睡、一直沒有使用者叫醒（沒人叫醒的醒來、醒著又睡回去都接著算）；到 `power-off-after` 就關機
+    asleep_since: Option<Seconds>,
     /// 醒著時做了多少事（耗電的記錄）；上一次寫進記錄的那段
     activity: Activity,
     logged_activity: Activity,
@@ -121,6 +125,7 @@ impl<P: Platform> App<P> {
             usb_prompt: None,
             last_input: Seconds::NEG_INFINITY,
             dimmed: false,
+            asleep_since: None,
             activity: Activity::default(),
             logged_activity: Activity::default(),
         };
@@ -183,6 +188,7 @@ impl<P: Platform> App<P> {
     /// 送進一個原始輸入事件
     pub fn input(&mut self, input: Input) {
         self.last_input = self.platform.now();
+        self.asleep_since = None;
         self.activity.inputs += 1;
         self.brighten();
         match input {
@@ -389,24 +395,6 @@ impl<P: Platform> App<P> {
         self.persist();
         self.log_activity("離開");
         self.outcome = Some(outcome);
-    }
-
-    fn suspend(&mut self) {
-        self.persist();
-        // 休眠前結束手寫模式（醒來是一般模式）
-        if self.context.handwriting {
-            self.context.handwriting = false;
-            self.platform.set_handwriting(false);
-        }
-        if let Some(painter) = self.sleep_screen {
-            self.paint(painter);
-        }
-        self.log_activity("休眠");
-        self.platform.suspend();
-        self.brighten();
-        self.last_input = self.platform.now();
-        self.activity = Activity::new(self.last_input);
-        self.redraw(Refresh::Full);
     }
 
     /// 把畫布的 `rect` 送到螢幕，記進活動
