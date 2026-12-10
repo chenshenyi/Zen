@@ -1,6 +1,6 @@
 //! 休眠畫面：休眠時電子紙停在最後送出的內容，所以先換成這一頁，不讓時鐘、電量停在舊的值。
 //! 有螢幕保護圖（`<資料>/screensaver/` 裡的 PNG、JPEG，由 Zen Management 放進去）時每次挑一張、等比例放進整個畫面；
-//! 沒有、或讀不了時畫「Zen 休眠中」。
+//! 沒有、或讀不了時畫「Zen 休眠中」。睡太久自動關機時換成「已關機」（`powered_off`）。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -74,11 +74,22 @@ pub fn draw(canvas: &mut Canvas, context: &Context) {
         canvas.draw_scaled(&picture, target);
         return;
     }
+    name_and_hint(canvas, context, "休眠中・按電源鍵喚醒");
+}
+
+/// 睡太久自動關機後停在螢幕上的頁
+pub fn powered_off(canvas: &mut Canvas, context: &Context) {
+    name_and_hint(canvas, context, "已關機・按住電源鍵開機");
+}
+
+/// 畫面中間大大的「Zen」，底下一行灰色的說明
+fn name_and_hint(canvas: &mut Canvas, context: &Context, hint: &str) {
+    let screen = canvas.rect();
     let center = screen.center();
     let name = Rect::new(screen.left, center.y - BAR_HEIGHT * 2, screen.right, center.y - quotient(BAR_HEIGHT, 2));
     label(canvas, &context.font, "Zen", name, (NAME_SIZE, BLACK, Align::Center));
-    let hint = Rect::new(screen.left, center.y, screen.right, center.y + BAR_HEIGHT);
-    label(canvas, &context.font, "休眠中・按電源鍵喚醒", hint, (SMALL_SIZE, GRAY, Align::Center));
+    let below = Rect::new(screen.left, center.y, screen.right, center.y + BAR_HEIGHT);
+    label(canvas, &context.font, hint, below, (SMALL_SIZE, GRAY, Align::Center));
 }
 
 #[cfg(test)]

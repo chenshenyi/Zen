@@ -15,7 +15,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use display::Display;
 
-use crate::app::{Platform, Refresh, Status};
+use crate::app::{Platform, Refresh, Status, Woke};
 use crate::base::geometry::Rect;
 use crate::base::log::warn;
 use crate::base::numeric::signed;
@@ -52,6 +52,11 @@ pub struct Kobo {
     opened_core: bool,
     /// 醒來時丟掉的輸入裡留下來的接上電腦（醒來後要問要不要連線）
     kept: Cell<Option<Input>>,
+}
+
+/// 秒數的整數部分（負的、不是數字的當成 0）
+fn whole_seconds(seconds: Seconds) -> u64 {
+    Duration::try_from_secs_f64(seconds).map_or(0, |duration| duration.as_secs())
 }
 
 /// 設定的方向（0 直式，順時針）換成驅動的旋轉值
@@ -185,31 +190,52 @@ impl Platform for Kobo {
         SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |duration| duration.as_secs_f64())
     }
 
-    fn suspend(&mut self) {
+    /// 睡的時間用真實時間（`now`）算：`Instant` 是 `CLOCK_MONOTONIC`，休眠時不走。
+    /// 有時限時用 RTC 的鬧鐘叫醒（`power::set_wake_alarm`），醒來發現過了時限就回傳 `Woke::Timeout`
+    fn suspend(&mut self, limit: Option<Seconds>) -> Woke {
         self.set_handwriting(false);
         while self.inputs.try_recv().is_ok() {}
         power::prepare_suspend(self.light);
         thread::sleep(SETTLE);
-        let (fell_asleep, battery) = (Instant::now(), power::status().battery);
+        let (fell_asleep, battery) = (self.now(), power::status().battery);
+        let deadline = limit.map(|limit| fell_asleep + limit);
+        let mut woke = Woke::Restless;
         for attempt in 1..=ATTEMPTS {
+            if let Some(deadline) = deadline {
+                let left = deadline - self.now();
+                if left <= 0.0 {
+                    woke = Woke::Timeout;
+                    break;
+                }
+                power::set_wake_alarm(Some(whole_seconds(left)));
+            }
             warn(&format!("休眠（第 {attempt} 次）：{}", power::wake_report()));
-            let started = Instant::now();
+            let started = self.now();
             if let Err(error) = power::enter_suspend() {
                 warn(&format!("休眠被拒絕（第 {attempt} 次）：{error}"));
                 thread::sleep(RETRY);
                 continue;
             }
-            let slept = started.elapsed().as_secs_f32();
+            let slept = self.now() - started;
             warn(&format!("醒來：{}", power::wake_report()));
             if self.woken_by_user() {
                 warn(&format!("醒來：睡了 {slept:.1} 秒，使用者叫醒"));
+                woke = Woke::User;
                 break;
             }
             warn(&format!("醒來：睡了 {slept:.1} 秒，沒有按鍵或觸控，再睡一次（第 {attempt} 次）"));
         }
-        power::finish_suspend(self.light);
+        if woke == Woke::Restless && deadline.is_some_and(|deadline| self.now() >= deadline) {
+            woke = Woke::Timeout;
+        }
+        if deadline.is_some() {
+            power::set_wake_alarm(None);
+        }
+        // 要關機時不開前光
+        power::finish_suspend(if woke == Woke::Timeout { Light { on: false, ..self.light } } else { self.light });
         // 休眠時的耗電：睡多久、電量從多少到多少
-        let hours = fell_asleep.elapsed().as_secs_f32() / 3600.0;
-        warn(&format!("休眠結束：共 {hours:.2} 小時，電量 {battery:?} → {:?}", power::status().battery));
+        let hours = (self.now() - fell_asleep) / 3600.0;
+        warn(&format!("休眠結束（{woke:?}）：共 {hours:.2} 小時，電量 {battery:?} → {:?}", power::status().battery));
+        woke
     }
 }

@@ -102,7 +102,7 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 一批筆跡合併成一次螢幕更新（`App::inputs`），面板每秒回報上百筆時更新不會排隊、互相碰撞。
 抬筆時那一筆的範圍用灰階重畫一次（`Inked::Finished`），補回快速模式畫不出的灰階；寫到一半整頁重畫時也畫出正在寫的那一筆。
 
-**自動休眠**：每次輸入記下時間（`App::last_input`），超過 `light-off-after` 分鐘沒輸入先關前光（`App::dimmed`，不改設定，下一個輸入或醒來時開回來，`app/power/`），超過 `sleep-after` 分鐘就休眠；問要不要連線到電腦時不睡，醒來後重新算。
+**自動休眠**：每次輸入記下時間（`App::last_input`），超過 `light-off-after` 分鐘沒輸入先關前光（`App::dimmed`，不改設定，下一個輸入或醒來時開回來，`app/power/`），超過 `sleep-after` 分鐘就休眠；問要不要連線到電腦時不睡，醒來後重新算。休眠時把時限（`power-off-after` 減掉已經睡的）交給 `Platform::suspend`，回傳 `Woke::Timeout` 就以 `Outcome::PowerOff` 結束；`App::asleep_since` 在使用者叫醒或有輸入時才清掉，一直自己醒來（`Woke::Restless`）、醒著又睡回去都接著算。
 
 **耗電**：電子紙更新與 CPU 醒來最耗電。`App` 記下醒著時做了多少事（`app/power/activity.rs`：定時醒來、輸入、重畫、各種螢幕更新的次數與面積、
 螢幕更新後的預先準備），休眠前、離開前與醒著每滿一小時寫一行「活動」進記錄檔；`Kobo::suspend` 另外寫每次休眠睡了幾小時、電量從多少到多少。

@@ -1,4 +1,4 @@
-//! 沒操作時分階段省電：先關前光（`light-off-after`），再休眠（`sleep-after`）。
+//! 沒操作時分階段省電：先關前光（`light-off-after`），再休眠（`sleep-after`），睡太久沒人叫醒就關機（`power-off-after`）。
 //! 關前光只動燈，不改設定；一有輸入或醒來就照設定開回來。耗電的記錄在 `activity`。
 
 pub mod activity;
@@ -7,10 +7,12 @@ use std::mem;
 
 use activity::{Activity, REPORT_EVERY};
 
-use super::{App, Platform};
+use super::{App, Outcome, Platform, Refresh, Woke};
 use crate::base::log::warn;
 use crate::data::settings::Light;
 use crate::input::Seconds;
+
+const SECONDS_PER_HOUR: Seconds = 3600.0;
 
 #[expect(clippy::multiple_inherent_impl, reason = "沒操作時的省電放在這裡，mod.rs 才不會超過 400 行")]
 impl<P: Platform> App<P> {
@@ -88,6 +90,43 @@ impl<P: Platform> App<P> {
         if cfg!(target_os = "linux") {
             warn(&line);
         }
+    }
+
+    /// 再睡多久沒人叫醒就關機（秒）；不自動關機時是 None
+    fn power_off_in(&self, now: Seconds) -> Option<Seconds> {
+        let hours = self.context.settings.power_off_after;
+        let since = self.asleep_since.unwrap_or(now);
+        let total = f64::from(hours) * SECONDS_PER_HOUR;
+        (hours > 0).then(|| (total - (now - since)).max(0.0))
+    }
+
+    /// 休眠：寫進改動、結束手寫模式（醒來是一般模式）、換上休眠畫面，醒來後整頁重畫。
+    /// 睡到 `power-off-after` 都沒人叫醒就結束、關機（`Outcome::PowerOff`）
+    pub(super) fn suspend(&mut self) {
+        self.persist();
+        if self.context.handwriting {
+            self.context.handwriting = false;
+            self.platform.set_handwriting(false);
+        }
+        if let Some(painter) = self.sleep_screen {
+            self.paint(painter);
+        }
+        self.log_activity("休眠");
+        let now = self.platform.now();
+        let limit = self.power_off_in(now);
+        self.asleep_since.get_or_insert(now);
+        match self.platform.suspend(limit) {
+            Woke::User => self.asleep_since = None,
+            Woke::Restless => {}
+            Woke::Timeout => {
+                self.finish(Outcome::PowerOff);
+                return;
+            }
+        }
+        self.brighten();
+        self.last_input = self.platform.now();
+        self.activity = Activity::new(self.last_input);
+        self.redraw(Refresh::Full);
     }
 
     /// 關掉的前光照設定開回來

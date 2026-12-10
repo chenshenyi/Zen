@@ -4,7 +4,7 @@
 pub mod samples;
 pub mod script;
 
-use crate::app::{Platform, Refresh, Status};
+use crate::app::{Platform, Refresh, Status, Woke};
 use crate::base::geometry::Rect;
 use crate::base::numeric::{f32_from_f64, floor};
 use crate::data::settings::Light;
@@ -30,6 +30,8 @@ pub struct Simulator {
     pub suspended: u32,
     /// 最後一次休眠時螢幕上的內容
     pub asleep: Option<Canvas>,
+    /// 每次休眠睡多久才有人叫醒（秒）；超過時限就照時限醒來
+    pub sleeps_for: Seconds,
     /// 螢幕驅動的手寫模式開著
     pub handwriting: bool,
 }
@@ -44,6 +46,7 @@ impl Default for Simulator {
             elapsed: 0.0,
             suspended: 0,
             asleep: None,
+            sleeps_for: 0.0,
             handwriting: false,
         }
     }
@@ -101,8 +104,14 @@ impl Platform for Simulator {
         self.handwriting = on;
     }
 
-    fn suspend(&mut self) {
+    fn suspend(&mut self, limit: Option<Seconds>) -> Woke {
         self.suspended += 1;
         self.asleep = Some(self.display.clone());
+        if let Some(limit) = limit.filter(|limit| *limit <= self.sleeps_for) {
+            self.elapsed += limit;
+            return Woke::Timeout;
+        }
+        self.elapsed += self.sleeps_for;
+        Woke::User
     }
 }

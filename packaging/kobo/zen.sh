@@ -1,5 +1,5 @@
 #!/bin/sh
-# 在 Kobo 上啟動 Zen：停掉 Nickel 與 Wi-Fi，執行 Zen，結束後重新開機或把 Nickel 開回來。
+# 在 Kobo 上啟動 Zen：停掉 Nickel 與 Wi-Fi，執行 Zen，結束後重新開機、關機或把 Nickel 開回來。
 # 由 NickelMenu 呼叫。程式在 .adds/zen/；設定與書庫照 XDG 放在 HOME（/mnt/onboard）底下，
 # 輸出寫到 ~/.local/state/zen/zen.log（上一次的改名成 zen.log.old）。步驟見 docs/hardware.md「啟動、退出與休眠」。
 # Zen 要連線到電腦時（留下 .usb），這裡把儲存空間交給電腦，拔線或電腦退出後掛回來、再開 Zen（「連線到電腦」）。
@@ -243,7 +243,7 @@ share_usb() {
 
 notice=""
 while :; do
-    rm -f "$state/.reboot" "$state/.usb"
+    rm -f "$state/.reboot" "$state/.poweroff" "$state/.usb"
     HOME="$zen_home" ZEN_NOTICE="$notice" "$home/zen"
     echo "zen.sh：zen 結束，代碼 $?"
     sync
@@ -256,6 +256,15 @@ done
 if [ -e "$state/.reboot" ]; then
     rm -f "$state/.reboot"
     reboot
+    exit 0
+fi
+
+# 休眠太久沒人叫醒（power-off-after）：關機，螢幕停在 Zen 畫好的「已關機」
+if [ -e "$state/.poweroff" ]; then
+    rm -f "$state/.poweroff"
+    echo "zen.sh：關機（$(date)）"
+    sync
+    poweroff
     exit 0
 fi
 
