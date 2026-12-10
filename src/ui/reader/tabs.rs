@@ -7,7 +7,6 @@ use crate::render::icons::Icon;
 pub(super) enum Target {
     Back,
     Bookmark,
-    Handwriting,
     Progress,
     Contents,
     Bookmarks,

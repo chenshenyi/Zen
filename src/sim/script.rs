@@ -330,13 +330,13 @@ mod tests {
         assert_eq!(sent[0].1, Refresh::Fast);
     }
 
-    /// 打開一份 PDF、叫出上方列、按最右邊的筆：進入手寫模式
+    /// 打開一份 PDF、用筆點一下：進入手寫模式
     fn handwriting(root: &Path) -> App<Simulator> {
         let library = Paths::under(root).books;
         fs::create_dir_all(&library).unwrap();
         fs::write(library.join("講義.pdf"), pdf::sample(3)).unwrap();
         let mut app = app(root);
-        run(&mut app, "tap 700 200\ntap 720 900\ntap 1374 66\n", root).unwrap();
+        run(&mut app, "tap 700 200\ndraw 200 1500\n", root).unwrap();
         app
     }
 
@@ -344,7 +344,7 @@ mod tests {
     fn handwriting_mode_ignores_touch_until_a_page_key_is_pressed() {
         let temporary = tempfile::tempdir().unwrap();
         let mut app = handwriting(temporary.path());
-        assert!(app.context().handwriting && app.platform().handwriting, "按筆進入手寫模式，螢幕驅動跟著切換");
+        assert!(app.context().handwriting && app.platform().handwriting, "筆一碰就進入手寫模式，螢幕驅動跟著切換");
         let before = app.platform().presents.len();
         // 點右邊（平常會翻頁）、點中間（平常叫出上方列）：都不理
         run(&mut app, "tap 1300 900\ntap 720 900\n", temporary.path()).unwrap();

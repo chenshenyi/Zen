@@ -68,7 +68,7 @@ pub trait Document: fmt::Debug {
         false
     }
 
-    /// 能不能用手寫筆寫（有「手寫模式」按鈕）
+    /// 能不能用手寫筆寫（筆一碰就進入手寫模式）
     /// 有還沒寫進檔案的筆跡
     fn unsaved(&self) -> bool {
         false
