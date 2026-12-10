@@ -18,6 +18,8 @@ cp packaging/kobo/zen.sh "$dist/zen/zen.sh"
 chmod 755 "$dist/zen/zen" "$dist/zen/zen.sh"
 cp assets/fonts/Iansui-Regular.ttf assets/fonts/Iansui-OFL.txt "$dist/zen/fonts/"
 cp LICENSE "$dist/zen/LICENSE"
+# 分頁列可選的按鈕（Zen Management 照這份列選項）
+cp packaging/kobo/tabs.toml "$dist/zen/tabs.toml"
 # 「版本 commit」，Zen Management 安裝時拿來比較 Kobo 上的版本（不在 git 裡建置時沒有 commit）
 pkgid="$(cargo pkgid --quiet)"
 commit="$(git rev-parse --short HEAD 2>/dev/null || true)"

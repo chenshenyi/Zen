@@ -15,7 +15,7 @@
 | 任務 | 做什麼 |
 |---|---|
 | `kobo` | 先 `build`，再複製到接上 USB 的 Kobo（`/Volumes/KOBOeReader`）並退出；`-- --no-eject` 不退出。只新增或覆蓋，不刪裝置上的檔 |
-| `build` | 編譯 Kobo 版並組好 `target/zen-dist/`：`zen/` 對應裝置上的 `.adds/zen/`（執行檔、`zen.sh`、字型、NickelMenu 按鈕的 PNG 圖示、`LICENSE`、`VERSION`），`nm/zen` 對應 `.adds/nm/zen`（選單項目）。圖示的 SVG 在 `packaging/kobo/nm/`，建置時用 resvg 轉成 PNG |
+| `build` | 編譯 Kobo 版並組好 `target/zen-dist/`：`zen/` 對應裝置上的 `.adds/zen/`（執行檔、`zen.sh`、字型、NickelMenu 按鈕的 PNG 圖示、`LICENSE`、`VERSION`、分頁列選項 `tabs.toml`），`nm/zen` 對應 `.adds/nm/zen`（選單項目）。圖示的 SVG 在 `packaging/kobo/nm/`，建置時用 resvg 轉成 PNG |
 | `release` | 重新編譯、把 `target/zen-dist/` 壓成 `zen-dist.tar.gz`（附 `zen-dist.tar.gz.sha256`），發佈成 GitHub release `v<Cargo.toml 的版本>`（Zen Management 安裝時下載它）。要先 push 到 `master`；同一個版本只發佈一次，再發佈先升 `version` |
 | `sim -- <參數>` | 模擬器（下一節） |
 | `screenshots` | 重新產生 `docs/screenshots/` |
