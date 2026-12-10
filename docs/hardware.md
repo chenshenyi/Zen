@@ -152,7 +152,8 @@ Zen 執行時 Nickel 已經停掉，沒有人把儲存空間交給電腦，Zen �
      `/mnt/onboard/.adds/zen/zen.sh`，所以啟動時與連線前都關掉這個行程指向 `/mnt/onboard` 的描述元
      （2026-12-09 記錄檔：`/proc/<pid>/fd/10 → …/zen.sh` 擋住卸載，Mac 顯示儲存空間正被使用）。
   2. 從 `/proc/mounts` 讀 `/mnt/onboard` 的裝置、檔案系統與掛載選項（不寫死分割區）；從 `.kobo/version` 讀序號（第 1 欄）與韌體版本（第 3 欄）。
-  3. `sync`、寫 `3` 到 `/proc/sys/vm/drop_caches`、`umount /mnt/onboard`。失敗時看有沒有行程開著上面的檔案（`fd`、`cwd`，以及 `maps` 裡 mmap 的檔案）：
+  3. `sync`、寫 `3` 到 `/proc/sys/vm/drop_caches`、`umount /mnt/onboard`。失敗時看有沒有行程開著上面的檔案（`fd`、`cwd`，以及 `maps` 裡可寫的共享對應 `rw-s`）；只讀或私有的 mmap（執行檔、函式庫）不會寫回，不算，只記進記錄檔
+     （2026-12-10：連只讀的 mmap 都算進來時，Zen 裡連線一律顯示「正被使用：zen.sh」）：
      沒有就改用 `umount -l`（延遲卸載）；有就列出那些行程、隔 1 秒再試，最多 10 次，還是不行才不連線，
      重新開 Zen 顯示原因與那些行程的名稱（不讓它跟電腦同時寫同一個檔案系統）。
      只試一次時「Kobo 的儲存空間正被使用」是機率性的：剛接上線時可能有短暫的行程（例如 udev 的規則）開著上面的檔案。

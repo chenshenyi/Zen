@@ -95,17 +95,33 @@ supplies() {
     done
 }
 
-# 印出開著 /mnt/onboard 上的檔案、工作目錄在那裡或 mmap 了上面的檔案的行程，卸載失敗時找原因
+# /proc/<pid>/… 的行程名稱
+comm_of() {
+    pid=${1#/proc/}
+    cat "/proc/${pid%%/*}/comm" 2>/dev/null
+}
+
+# 開著 /mnt/onboard 上的檔案、工作目錄在那裡，或以可寫的共享方式 mmap 了上面檔案的行程：有這些就不連線，
+# 免得它跟電腦同時寫同一個檔案系統。maps 只讀或私有的對應（執行檔、函式庫）不會寫回，延遲卸載後不影響電腦，
+# 只由 mapped 記下來（2026-12-10 實機：把它們也算進來後一律顯示「正被使用：zen.sh」，之前延遲卸載能連線）
 holders() {
     for link in /proc/[0-9]*/fd/* /proc/[0-9]*/cwd; do
         target=$(readlink "$link" 2>/dev/null)
         case "$target" in
-            /mnt/onboard*) echo "  $link → $target（$(cat "${link%%/fd/*}/comm" 2>/dev/null)）" ;;
+            /mnt/onboard*) echo "  $link → $target（$(comm_of "$link")）" ;;
         esac
     done
     for maps in /proc/[0-9]*/maps; do
-        mapped=$(grep -m 1 -o ' /mnt/onboard.*' "$maps" 2>/dev/null) || continue
-        echo "  $maps →$mapped（$(cat "${maps%/maps}/comm" 2>/dev/null)）"
+        mapped=$(awk '$2 ~ /^.w.s/ && $6 ~ /^\/mnt\/onboard/ { print $2, $6; exit }' "$maps" 2>/dev/null)
+        if [ -n "$mapped" ]; then echo "  $maps → $mapped（$(comm_of "$maps")）"; fi
+    done
+}
+
+# 只讀或私有地 mmap 了 /mnt/onboard 上檔案的行程（不擋連線，記錄用）
+mapped() {
+    for maps in /proc/[0-9]*/maps; do
+        mapped=$(awk '$2 !~ /^.w.s/ && $6 ~ /^\/mnt\/onboard/ { print $2, $6; exit }' "$maps" 2>/dev/null)
+        if [ -n "$mapped" ]; then echo "  $maps → $mapped（$(comm_of "$maps")）"; fi
     done
 }
 
@@ -121,7 +137,8 @@ unmount_onboard() {
         umount /mnt/onboard && return 0
         open_files=$(holders)
         if [ -z "$open_files" ] && umount -l /mnt/onboard; then
-            echo "zen.sh：一般卸載失敗、沒有行程開著檔案，改用延遲卸載（第 $try 次）"
+            echo "zen.sh：一般卸載失敗、沒有行程開著檔案，改用延遲卸載（第 $try 次）；只讀 mmap 的行程："
+            mapped
             return 0
         fi
         echo "zen.sh：卸不下 /mnt/onboard（第 $try 次，$(date '+%H:%M:%S')）；開著上面檔案的行程："
