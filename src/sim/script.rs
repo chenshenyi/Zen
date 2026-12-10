@@ -5,6 +5,8 @@
 //! - `press forward|backward|power`：按鍵
 //! - `draw x1 y1 x2 y2 …`：手寫筆畫一筆；`erase …` 按著橡皮擦鍵畫過去
 //! - `wait 秒`：時間往前走（時鐘會變）
+//! - `idle 秒`：照裝置的執行迴圈過這段時間、沒有輸入（等到 `App::next_wake` 就醒來 `tick`），
+//!   印出這段時間的活動（醒來幾次、送了幾次螢幕更新）；中途休眠就睡到結束
 //! - `shot 名稱`：把螢幕存成 `<輸出資料夾>/名稱.png`；`shot-asleep 名稱` 存最後一次休眠時的螢幕
 
 use std::fs::File;
@@ -111,6 +113,11 @@ fn step(
             app.tick();
             return Ok(());
         }
+        "idle" => {
+            let seconds: f64 = arguments.first().and_then(|word| word.parse().ok()).ok_or("idle 要秒數")?;
+            report.push(idle(app, seconds));
+            return Ok(());
+        }
         "shot" => {
             let name = arguments.first().ok_or("shot 要名稱")?;
             report.push(shot(app, name, output)?);
@@ -128,6 +135,32 @@ fn step(
     }
     advance(app, GAP);
     Ok(())
+}
+
+/// 照裝置的執行迴圈（`src/bin/zen.rs`）過 `seconds` 秒、沒有輸入，回傳這段時間的活動；休眠了就睡到結束
+fn idle(app: &mut App<Simulator>, seconds: f64) -> String {
+    let end = app.platform().elapsed + seconds;
+    let slept = app.platform().suspended;
+    app.restart_activity();
+    while app.platform().suspended == slept {
+        let wake = app.next_wake();
+        if app.platform().elapsed + wake > end {
+            break;
+        }
+        advance(app, wake);
+        app.tick();
+    }
+    let line = if app.platform().suspended == slept {
+        app.activity().report(end, &format!("idle {seconds}"))
+    } else {
+        let asleep = app.platform().elapsed;
+        format!(
+            "{}；之後睡到結束",
+            app.logged_activity().report(asleep, &format!("idle {seconds}，{asleep:.0} 秒休眠"))
+        )
+    };
+    app.platform_mut().elapsed = end;
+    line
 }
 
 fn shot(app: &mut App<Simulator>, name: &str, output: &Path) -> Result<String, String> {
@@ -368,6 +401,21 @@ mod tests {
         app.input(pen(Phase::Move, 800, 20.1));
         app.redraw(Refresh::Partial);
         assert!(app.platform().display().pixel(600, 700) < 128, "重畫後還看得到寫到一半的線");
+    }
+
+    #[test]
+    fn idle_follows_the_run_loop_and_reports_what_it_did() {
+        let temporary = tempfile::tempdir().unwrap();
+        let mut app = app(temporary.path());
+        let report = run(&mut app, "idle 300\n", temporary.path()).unwrap();
+        let line = report.first().unwrap();
+        assert!(line.contains("定時醒來 4 次"), "每分鐘醒來換時鐘（9:42～9:45）：{line}");
+        assert!(line.contains("送螢幕 4 次"), "每次換分鐘都送一次狀態列：{line}");
+        let asleep = run(&mut app, "idle 1200\n", temporary.path()).unwrap();
+        let asleep = asleep.first().unwrap();
+        assert!(asleep.contains("之後睡到結束"), "十分鐘沒操作就休眠：{asleep}");
+        assert!(asleep.contains("600 秒休眠"), "{asleep}");
+        assert_eq!(app.platform().suspended, 1);
     }
 
     #[test]

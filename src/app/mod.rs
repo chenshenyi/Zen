@@ -3,8 +3,8 @@
 
 mod actions;
 pub mod context;
-mod idle;
 pub mod platform;
+mod power;
 pub mod screen;
 #[cfg(test)]
 mod tests;
@@ -21,6 +21,7 @@ use crate::base::timing::Laps;
 use crate::input::gesture::{Gesture, Recognizer};
 use crate::input::{Button, Input, Phase, Seconds};
 use crate::render::graphics::Canvas;
+use power::activity::Activity;
 
 /// App 結束的方式
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +84,9 @@ pub struct App<P: Platform> {
     last_input: Seconds,
     /// 沒操作太久、前光暫時關掉了（設定裡還是開的）
     dimmed: bool,
+    /// 醒著時做了多少事（耗電的記錄）；上一次寫進記錄的那段
+    activity: Activity,
+    logged_activity: Activity,
 }
 
 /// 要限制間隔的手勢：點擊、長按、滑動、翻頁鍵放開（畫面在放開時翻頁；手寫筆、橡皮擦不限）
@@ -117,8 +121,11 @@ impl<P: Platform> App<P> {
             usb_prompt: None,
             last_input: Seconds::NEG_INFINITY,
             dimmed: false,
+            activity: Activity::default(),
+            logged_activity: Activity::default(),
         };
         app.last_input = app.platform.now();
+        app.activity = Activity::new(app.last_input);
         app.redraw(Refresh::Full);
         app
     }
@@ -159,6 +166,7 @@ impl<P: Platform> App<P> {
     /// 送進一批原始輸入事件：畫好的區域（筆跡）合併成一次螢幕更新，筆寫得快時不會塞住
     pub fn inputs(&mut self, inputs: impl IntoIterator<Item = Input>) {
         self.batching = true;
+        self.activity.batches += 1;
         for input in inputs {
             self.input(input);
             if self.outcome.is_some() {
@@ -167,7 +175,7 @@ impl<P: Platform> App<P> {
         }
         self.batching = false;
         if let Some((rect, mode)) = self.deferred.take() {
-            self.platform.present(&self.canvas, rect, mode);
+            self.send(rect, mode);
             self.shown.copy_rect(&self.canvas, rect);
         }
     }
@@ -175,6 +183,7 @@ impl<P: Platform> App<P> {
     /// 送進一個原始輸入事件
     pub fn input(&mut self, input: Input) {
         self.last_input = self.platform.now();
+        self.activity.inputs += 1;
         self.brighten();
         match input {
             Input::Button { button: Button::Power, pressed, time } => {
@@ -265,7 +274,7 @@ impl<P: Platform> App<P> {
     pub fn paint(&mut self, painter: Painter) {
         self.canvas.fill(u8::MAX);
         painter(&mut self.canvas, &self.context);
-        self.platform.present(&self.canvas, self.canvas.rect(), Refresh::Full);
+        self.send(self.canvas.rect(), Refresh::Full);
         self.shown = self.canvas.clone();
     }
 
@@ -301,6 +310,7 @@ impl<P: Platform> App<P> {
     /// 定時呼叫：先寫進還沒寫的改動；沒操作超過設定的時間就關前光、再久就休眠（問要不要連線到電腦時都不做）；
     /// 時鐘或電量變了就重畫狀態列
     pub fn tick(&mut self) {
+        self.activity.ticks += 1;
         self.persist();
         if self.idle_step() {
             return;
@@ -341,7 +351,7 @@ impl<P: Platform> App<P> {
                 }
                 Command::Painted(rect, mode) => {
                     if let Some(rect) = rect.intersection(self.canvas.rect()) {
-                        self.platform.present(&self.canvas, rect, mode);
+                        self.send(rect, mode);
                         self.shown.copy_rect(&self.canvas, rect);
                     }
                 }
@@ -371,6 +381,7 @@ impl<P: Platform> App<P> {
     /// 要離開 Zen（結束、重新開機、連線到電腦）：先寫進還沒寫的改動
     fn finish(&mut self, outcome: Outcome) {
         self.persist();
+        self.log_activity("離開");
         self.outcome = Some(outcome);
     }
 
@@ -384,16 +395,25 @@ impl<P: Platform> App<P> {
         if let Some(painter) = self.sleep_screen {
             self.paint(painter);
         }
+        self.log_activity("休眠");
         self.platform.suspend();
         self.brighten();
         self.last_input = self.platform.now();
+        self.activity = Activity::new(self.last_input);
         self.redraw(Refresh::Full);
+    }
+
+    /// 把畫布的 `rect` 送到螢幕，記進活動
+    fn send(&mut self, rect: Rect, refresh: Refresh) {
+        self.platform.present(&self.canvas, rect, refresh);
+        self.activity.present(rect, refresh);
     }
 
     /// 重畫整個畫面，送出有變的部分（`Full` 一律送整個畫面）
     pub fn redraw(&mut self, refresh: Refresh) {
         static REDRAWS: AtomicU32 = AtomicU32::new(0);
         let mut laps = Laps::start();
+        self.activity.redraws += 1;
         let (width, height) = self.platform.size();
         if (self.canvas.width(), self.canvas.height()) != (width, height) {
             self.canvas = Canvas::new(width, height, u8::MAX);
@@ -410,7 +430,7 @@ impl<P: Platform> App<P> {
             if refresh == Refresh::Full { Some(self.canvas.rect()) } else { self.canvas.changed_rect(&self.shown) };
         laps.lap("比對");
         if let Some(rect) = changed {
-            self.platform.present(&self.canvas, rect, refresh);
+            self.send(rect, refresh);
             laps.lap("送出");
             if self.shown.rect() == self.canvas.rect() {
                 self.shown.copy_rect(&self.canvas, rect);
@@ -420,6 +440,7 @@ impl<P: Platform> App<P> {
             // 螢幕更新要上百毫秒，這段空檔讓最上層準備下一步（例如下一章的排版）
             if let Some(top) = self.stack.last_mut() {
                 top.idle(&self.context);
+                self.activity.prepares += 1;
             }
             laps.lap("準備");
         }

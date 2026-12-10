@@ -190,6 +190,7 @@ impl Platform for Kobo {
         while self.inputs.try_recv().is_ok() {}
         power::prepare_suspend(self.light);
         thread::sleep(SETTLE);
+        let (fell_asleep, battery) = (Instant::now(), power::status().battery);
         for attempt in 1..=ATTEMPTS {
             warn(&format!("休眠（第 {attempt} 次）：{}", power::wake_report()));
             let started = Instant::now();
@@ -207,5 +208,8 @@ impl Platform for Kobo {
             warn(&format!("醒來：睡了 {slept:.1} 秒，沒有按鍵或觸控，再睡一次（第 {attempt} 次）"));
         }
         power::finish_suspend(self.light);
+        // 休眠時的耗電：睡多久、電量從多少到多少
+        let hours = fell_asleep.elapsed().as_secs_f32() / 3600.0;
+        warn(&format!("休眠結束：共 {hours:.2} 小時，電量 {battery:?} → {:?}", power::status().battery));
     }
 }
