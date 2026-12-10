@@ -4,7 +4,6 @@
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::AtomicU32;
 
 use hayro::hayro_syntax::Pdf;
 
@@ -13,7 +12,6 @@ use crate::app::Context;
 use crate::base::geometry::{Point, Rect};
 use crate::base::log::warn;
 use crate::base::numeric::{ceil, f32_from_i32, f32_from_usize, index, multiply_add, quotient, signed};
-use crate::base::timing::Laps;
 use crate::data::ink::{Ink, Stroke};
 use crate::data::library::Position;
 use crate::document::pdf::PdfFile;
@@ -30,8 +28,6 @@ const CACHE: usize = 6;
 const ERASER: f32 = 24.0;
 
 type Bounds = (i32, i32);
-
-static RENDERS: AtomicU32 = AtomicU32::new(0);
 
 pub struct PdfDocument {
     file: PdfFile,
@@ -107,10 +103,7 @@ impl PdfDocument {
         if let Some((_, _, canvas)) = self.cache.iter().find(|(cached, size, _)| *cached == page && *size == bounds) {
             return Some(Arc::clone(canvas));
         }
-        let laps = Laps::start();
-        let canvas = self.file.render(&self.pdf, page, bounds);
-        laps.report(&RENDERS, format_args!("畫 PDF 第 {} 頁（等不到背景）", page + 1));
-        let canvas = Arc::new(canvas?);
+        let canvas = Arc::new(self.file.render(&self.pdf, page, bounds)?);
         self.remember(page, bounds, Arc::clone(&canvas));
         Some(canvas)
     }

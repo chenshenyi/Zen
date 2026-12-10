@@ -58,8 +58,8 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 - 程式在 `/mnt/onboard/.adds/zen/`，NickelMenu 的項目在 `/mnt/onboard/.adds/nm/zen`；設定、書與記錄檔的位置見 [formats.md](formats.md)。
 - `zen.sh`（`packaging/kobo/`）停掉 Nickel、執行 Zen，結束後依標記檔重新開機、連線到電腦或開回 Nickel；步驟見 [hardware.md](hardware.md)「啟動、退出與休眠」「連線到電腦」。
 - 記錄檔 `/mnt/onboard/.local/state/zen/zen.log`（上一次的改名成 `zen.log.old`）每寫一行就 `fsync`（強制關機時沒寫回的檔案在 FAT 上會變成別的檔案的舊資料）。
-  內容供實機除錯：選到的輸入裝置與觸控範圍、開頭 20 筆觸控事件與第一次出現筆之後的 80 筆原始事件、手寫模式與在線上的核心、
-  電源裝置與 USB 線、連線到電腦的每一步、每次休眠與醒來的原因、計時（見文末），以及 `zen.sh` 記下的殘留程式與 CPU 狀態。
+  每一行都是一次快閃記憶體的寫入，所以平常只寫錯誤（寫檔、驅動、sysfs 失敗、休眠一直被拒絕、讀不懂的檔案）；
+  `zen.sh` 另外寫啟動、結束與連線到電腦的每一步（每次連線一段）。
 - 還沒在實機確認的行為在 [hardware.md](hardware.md) 標明「還沒在實機確認」。
 
 ## 程式結構
@@ -107,8 +107,9 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 **省電模式**（`power-saving`）：`Document::prepare` 直接返回，PDF 不送背景畫頁、EPUB 不排前後章（離目前超過一段的排版照樣丟掉）。
 
 **耗電**：電子紙更新與 CPU 醒來最耗電。`App` 記下醒著時做了多少事（`app/power/activity.rs`：定時醒來、輸入、重畫、各種螢幕更新的次數與面積、
-螢幕更新後的預先準備），休眠前、離開前與醒著每滿一小時寫一行「活動」進記錄檔；`Kobo::suspend` 另外寫每次休眠睡了幾小時、電量從多少到多少。
+螢幕更新後的預先準備），休眠、離開時那段留在 `App::previous_activity`；只計數、不寫記錄檔。
 在 Mac 上用操作腳本的 `idle 秒` 看閒著時執行迴圈會醒來做什麼，例如閱讀時停在一頁不動、書庫開著不動。
+2026-12-10 實機量過一次（那時每次重畫、觸控都寫記錄檔）：休眠約 0.9 小時電量沒掉，醒著約每小時 10%。
 
 **省電**：閒著時不定時醒來。主迴圈等輸入，最久等到 `App::next_wake`（畫面上有時鐘時換分鐘、該自動休眠或該寫檔的時候，取早的），醒來呼叫 `App::tick`；
 閱讀時上方列收起來就沒有時鐘（`Screen::shows_status`），停在一頁不會每分鐘醒來重畫整頁；
@@ -118,6 +119,3 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 **寫檔延後**：閱讀進度與筆跡改了先記在記憶體（書庫馬上看得到），等停手 5 秒（`PERSIST_AFTER`）、休眠、離開 Zen
 或關掉閱讀畫面時才寫（`Screen::unsaved`／`persist`，經 `storage::write_atomically`，在 FAT 上慢）。
 翻頁、抬筆不用等寫檔，連續翻頁、寫字只在停下來後寫一次；代價是當機或斷電時可能少記最後幾秒。
-
-**計時記錄**（`base::timing::Laps`）：重畫分「畫／比對／送出／準備」四段，PDF 記每頁畫多久；只在裝置上寫進 `zen.log`，
-每種前 30 次都寫、之後只寫超過 150 毫秒的，用來找哪一步慢。

@@ -156,7 +156,7 @@ fn idle(app: &mut App<Simulator>, seconds: f64) -> String {
         let asleep = app.platform().elapsed;
         format!(
             "{}；之後睡到結束",
-            app.logged_activity().report(asleep, &format!("idle {seconds}，{asleep:.0} 秒休眠"))
+            app.previous_activity().report(asleep, &format!("idle {seconds}，{asleep:.0} 秒休眠"))
         )
     };
     app.platform_mut().elapsed = end;

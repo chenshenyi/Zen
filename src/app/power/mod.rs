@@ -1,14 +1,13 @@
 //! 沒操作時分階段省電：先關前光（`light-off-after`），再休眠（`sleep-after`），睡太久沒人叫醒就關機（`power-off-after`）。
-//! 關前光只動燈，不改設定；一有輸入或醒來就照設定開回來。耗電的記錄在 `activity`。
+//! 關前光只動燈，不改設定；一有輸入或醒來就照設定開回來。醒著時做了多少事在 `activity`（模擬器量耗電用）。
 
 pub mod activity;
 
 use std::mem;
 
-use activity::{Activity, REPORT_EVERY};
+use activity::Activity;
 
 use super::{App, Outcome, Platform, Refresh, Woke};
-use crate::base::log::warn;
 use crate::data::settings::Light;
 use crate::input::Seconds;
 
@@ -51,9 +50,6 @@ impl<P: Platform> App<P> {
             return false;
         }
         let now = self.platform.now();
-        if now - self.activity.since >= REPORT_EVERY {
-            self.log_activity("醒著滿一小時");
-        }
         let idle = now - self.last_input;
         if self.sleep_after().is_some_and(|after| idle >= after) {
             self.suspend();
@@ -66,16 +62,16 @@ impl<P: Platform> App<P> {
         false
     }
 
-    /// 醒著時做了多少事（從上一次寫記錄或 `restart_activity` 起算）
+    /// 醒著時做了多少事（從上一次休眠、離開或 `restart_activity` 起算）
     #[must_use]
     pub const fn activity(&self) -> &Activity {
         &self.activity
     }
 
-    /// 上一次寫進記錄的活動（例如休眠前那段）
+    /// 上一段活動（休眠或離開前那段）
     #[must_use]
-    pub const fn logged_activity(&self) -> &Activity {
-        &self.logged_activity
+    pub const fn previous_activity(&self) -> &Activity {
+        &self.previous_activity
     }
 
     /// 從現在開始重新算活動
@@ -83,13 +79,9 @@ impl<P: Platform> App<P> {
         self.activity = Activity::new(self.platform.now());
     }
 
-    /// 活動寫一行記錄（只在裝置上寫：模擬器與測試的輸出保持乾淨），重新開始算
-    pub(super) fn log_activity(&mut self, why: &str) {
-        let line = self.activity.report(self.platform.now(), why);
-        self.logged_activity = mem::replace(&mut self.activity, Activity::new(self.platform.now()));
-        if cfg!(target_os = "linux") {
-            warn(&line);
-        }
+    /// 這段活動結束（休眠、離開）：留成 `previous_activity`，重新開始算
+    pub(super) fn end_activity(&mut self) {
+        self.previous_activity = mem::replace(&mut self.activity, Activity::new(self.platform.now()));
     }
 
     /// 再睡多久沒人叫醒就關機（秒）；不自動關機時是 None
@@ -111,7 +103,7 @@ impl<P: Platform> App<P> {
         if let Some(painter) = self.sleep_screen {
             self.paint(painter);
         }
-        self.log_activity("休眠");
+        self.end_activity();
         let now = self.platform.now();
         let limit = self.power_off_in(now);
         self.asleep_since.get_or_insert(now);

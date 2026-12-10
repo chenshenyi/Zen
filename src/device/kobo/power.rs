@@ -15,7 +15,6 @@ const WARMTH: &str = "/sys/class/leds/aw99703-bl_FL1/color";
 const POWER_SUPPLY: &str = "/sys/class/power_supply";
 const STATE_EXTENDED: &str = "/sys/power/state-extended";
 const STATE: &str = "/sys/power/state";
-const CPUS_ONLINE: &str = "/sys/devices/system/cpu/online";
 const SECOND_CORE: &str = "/sys/devices/system/cpu/cpu1/online";
 /// RTC 的鬧鐘：寫「+秒數」設定、寫 0 取消；響了會把機器從休眠叫醒
 const WAKE_ALARM: &str = "/sys/class/rtc/rtc0/wakealarm";
@@ -59,11 +58,6 @@ fn battery() -> Option<&'static Path> {
             let mut folders: Vec<PathBuf> = fs::read_dir(POWER_SUPPLY)
                 .map_or_default(|entries| entries.filter_map(|entry| entry.ok().map(|entry| entry.path())).collect());
             folders.sort();
-            for folder in &folders {
-                let kind = fs::read_to_string(folder.join("type")).unwrap_or_default();
-                let capacity = fs::read_to_string(folder.join("capacity")).unwrap_or_default();
-                warn(&format!("電源：{} 類型 {:?} 電量 {:?}", folder.display(), kind.trim(), capacity.trim()));
-            }
             let has_capacity = |folder: &&PathBuf| folder.join("capacity").exists();
             let is_battery =
                 |folder: &&PathBuf| fs::read_to_string(folder.join("type")).is_ok_and(|kind| kind.trim() == "Battery");
@@ -73,9 +67,8 @@ fn battery() -> Option<&'static Path> {
                 .find(|folder| is_battery(folder) && has_capacity(folder))
                 .or_else(|| folders.iter().find(has_capacity))
                 .cloned();
-            match &found {
-                Some(folder) => warn(&format!("電池：{}", folder.display())),
-                None => warn(&format!("{POWER_SUPPLY} 底下找不到電池，不顯示電量")),
+            if found.is_none() {
+                warn(&format!("{POWER_SUPPLY} 底下找不到電池，不顯示電量"));
             }
             found
         })
@@ -107,15 +100,6 @@ pub fn enter_suspend() -> io::Result<()> {
     fs::write(STATE, "mem")
 }
 
-/// 休眠相關的系統狀態（記錄用）：喚醒事件計數與叫醒的中斷
-#[must_use]
-pub fn wake_report() -> String {
-    let read = |path: &str| {
-        fs::read_to_string(path).map_or_else(|error| format!("（{error}）"), |text| text.trim().to_owned())
-    };
-    format!("wakeup_count {}、pm_wakeup_irq {}", read("/sys/power/wakeup_count"), read("/sys/power/pm_wakeup_irq"))
-}
-
 /// 設定 `seconds` 秒後把機器從休眠叫醒（先取消舊的：已經設了鬧鐘時核心不收新的）；`None` 只取消
 pub fn set_wake_alarm(seconds: Option<u64>) {
     write(WAKE_ALARM, "0");
@@ -131,10 +115,9 @@ pub fn finish_suspend(light: Light) {
 }
 
 /// 手寫模式時驅動的影像處理執行緒會佔滿一個核心，至少要兩個核心在線上才不會拖慢輸入（docs/hardware.md「手寫模式」）。
-/// 第二個核心關著就打開，回傳有沒有打開（結束手寫模式時用 `offline_second_core` 關回去，閒著時少一個核心耗電）；結果寫進記錄檔
+/// 第二個核心關著就打開，回傳有沒有打開（結束手寫模式時用 `offline_second_core` 關回去，閒著時少一個核心耗電）
 #[must_use]
 pub fn online_second_core() -> bool {
-    let before = fs::read_to_string(CPUS_ONLINE).unwrap_or_default();
     let mut opened = false;
     if fs::read_to_string(SECOND_CORE).is_ok_and(|value| value.trim() == "0") {
         match fs::write(SECOND_CORE, b"1") {
@@ -142,8 +125,6 @@ pub fn online_second_core() -> bool {
             Err(error) => warn(&format!("打不開第二個核心：{error}")),
         }
     }
-    let after = fs::read_to_string(CPUS_ONLINE).unwrap_or_default();
-    warn(&format!("在線上的核心：{} → {}", before.trim(), after.trim()));
     opened
 }
 
@@ -152,6 +133,4 @@ pub fn offline_second_core() {
     if let Err(error) = fs::write(SECOND_CORE, b"0") {
         warn(&format!("關不了第二個核心：{error}"));
     }
-    let after = fs::read_to_string(CPUS_ONLINE).unwrap_or_default();
-    warn(&format!("在線上的核心：{}", after.trim()));
 }
