@@ -224,11 +224,14 @@ impl Document for EpubDocument {
         self.layouts.insert(self.section, pages);
     }
 
-    /// 快到段尾時先排好下一段、在段首時先排好上一段；離目前超過一段的丟掉，記憶體不隨讀過的段數增加
+    /// 快到段尾時先排好下一段、在段首時先排好上一段（省電模式不排）；離目前超過一段的丟掉，記憶體不隨讀過的段數增加
     fn prepare(&mut self, frame: Rect, context: &Context, _targets: &[Position]) {
         let current = self.section;
         self.layouts.retain(|section, _| section.abs_diff(current) <= 1);
         self.contents.retain(|section, _| section.abs_diff(current) <= 1);
+        if context.settings.power_saving {
+            return;
+        }
         if self.page + PREPARE_WITHIN >= self.page_count && current + 1 < self.sections.len() {
             let _next: &[Page] = self.pages(current + 1, frame, context);
         }

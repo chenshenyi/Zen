@@ -26,6 +26,25 @@ fn neighbouring_chapters_are_laid_out_ahead_and_far_ones_dropped() {
     assert_eq!(kept, [1, 2], "第一章離太遠，丟掉");
 }
 
+#[test]
+fn power_saving_lays_out_nothing_ahead_but_still_drops_far_chapters() {
+    let folder = tempfile::tempdir().unwrap();
+    let font = Font::load(Path::new("assets/fonts/Iansui-Regular.ttf")).unwrap();
+    let mut context = Context::load(Paths::under(folder.path()), font, 0);
+    context.settings.power_saving = true;
+    let chapters = [("一.xhtml", "<p>甲</p>"), ("二.xhtml", "<p>乙</p>"), ("三.xhtml", "<p>丙</p>")];
+    let epub = Epub::from_archive(Archive::from_bytes(sample("書", &chapters)).unwrap()).unwrap();
+    let mut document = EpubDocument::new(epub);
+    let frame = Rect::new(80, 80, 1360, 1800);
+    document.go_to(Position::Text { chapter: 0, offset: 0 }, frame, &context);
+    document.prepare(frame, &context, &[]);
+    assert!(!document.layouts.contains_key(&1), "省電模式不先排下一章");
+    document.go_to(Position::Text { chapter: 2, offset: 0 }, frame, &context);
+    document.prepare(frame, &context, &[]);
+    let kept: Vec<usize> = document.layouts.keys().copied().collect();
+    assert_eq!(kept, [2], "離太遠的照樣丟掉");
+}
+
 /// Zen 文字 EPUB：第一章切成兩個小檔，第二章一個（`docs/epub.md`）
 fn text_epub() -> Epub {
     use crate::document::zip::build;

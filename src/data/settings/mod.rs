@@ -127,6 +127,8 @@ pub struct Settings {
     pub rotation: u8,
     /// 多久沒操作自動休眠（分鐘，0 不自動休眠）
     pub sleep_after: u32,
+    /// 省電模式：閱讀時不預先準備（PDF 不在背景畫下一頁、EPUB 不先排下一章），翻到才做
+    pub power_saving: bool,
     /// 休眠後多久沒人叫醒就關機（小時，0 不關機）
     pub power_off_after: u32,
     /// 多久沒操作先關前光（分鐘，0 不關）；有輸入就開回來。比 `sleep_after` 長就等於不關
@@ -151,6 +153,7 @@ impl Default for Settings {
             rotation: 0,
             sleep_after: 10,
             power_off_after: 24,
+            power_saving: false,
             light_off_after: 0,
             tabs: DEFAULT_TABS.iter().map(|tab| (*tab).to_owned()).collect(),
         }

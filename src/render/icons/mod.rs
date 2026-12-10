@@ -40,6 +40,7 @@ pub enum Icon {
     Usb,
     Jump,
     Flip,
+    Battery,
 }
 
 impl Icon {
@@ -68,6 +69,7 @@ impl Icon {
             Self::Usb => include_str!("../../../assets/icons/usb.svg"),
             Self::Jump => include_str!("../../../assets/icons/jump.svg"),
             Self::Flip => include_str!("../../../assets/icons/flip.svg"),
+            Self::Battery => include_str!("../../../assets/icons/battery.svg"),
         }
     }
 }
@@ -143,7 +145,7 @@ pub fn coverage_at(mask: &Mask, column: i32, row: i32) -> u8 {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 23] = [
+    const ALL: [Icon; 24] = [
         Icon::Back,
         Icon::ChevronLeft,
         Icon::ChevronRight,
@@ -167,6 +169,7 @@ mod tests {
         Icon::Usb,
         Icon::Jump,
         Icon::Flip,
+        Icon::Battery,
     ];
 
     #[test]

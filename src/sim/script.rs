@@ -241,6 +241,17 @@ mod tests {
     }
 
     #[test]
+    fn the_main_menu_toggles_power_saving_and_saves_it() {
+        let temporary = tempfile::tempdir().unwrap();
+        let mut app = app(temporary.path());
+        run(&mut app, "tap 1368 66\ntap 1100 548\n", temporary.path()).unwrap();
+        assert!(app.context().settings.power_saving, "主選單第四項是省電模式");
+        assert!(Settings::load(&Paths::under(temporary.path()).config).unwrap().power_saving, "設定有存檔");
+        run(&mut app, "tap 1368 66\ntap 1100 548\n", temporary.path()).unwrap();
+        assert!(!app.context().settings.power_saving, "再點一次關掉");
+    }
+
+    #[test]
     fn pen_strokes_on_a_pdf_are_saved_and_the_eraser_removes_them() {
         let temporary = tempfile::tempdir().unwrap();
         let library = Paths::under(temporary.path()).books;

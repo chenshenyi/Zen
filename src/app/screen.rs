@@ -53,6 +53,8 @@ pub enum Action {
     Reboot,
     /// 連線到電腦（分享儲存空間）
     ShareUsb,
+    /// 開關省電模式（`Settings::power_saving`）
+    TogglePowerSaving,
 }
 
 pub enum Command {

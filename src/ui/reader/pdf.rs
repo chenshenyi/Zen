@@ -191,8 +191,11 @@ impl Document for PdfDocument {
         }
     }
 
-    /// 下一頁最常用、再來是這頁跳轉標記要去的頁、最後是上一頁；快取放得下的頁數為止
-    fn prepare(&mut self, frame: Rect, _context: &Context, targets: &[Position]) {
+    /// 下一頁最常用、再來是這頁跳轉標記要去的頁、最後是上一頁；快取放得下的頁數為止。省電模式不畫
+    fn prepare(&mut self, frame: Rect, context: &Context, targets: &[Position]) {
+        if context.settings.power_saving {
+            return;
+        }
         let mut pages = vec![self.page + 1];
         pages.extend(targets.iter().filter_map(|target| match target {
             Position::Page { page } => usize::try_from(*page).ok(),
