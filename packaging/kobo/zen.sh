@@ -95,13 +95,44 @@ supplies() {
     done
 }
 
-# 印出開著 /mnt/onboard 上的檔案（或工作目錄在那裡）的行程，卸載失敗時找原因
+# 印出開著 /mnt/onboard 上的檔案、工作目錄在那裡或 mmap 了上面的檔案的行程，卸載失敗時找原因
 holders() {
     for link in /proc/[0-9]*/fd/* /proc/[0-9]*/cwd; do
         target=$(readlink "$link" 2>/dev/null)
         case "$target" in
             /mnt/onboard*) echo "  $link → $target（$(cat "${link%%/fd/*}/comm" 2>/dev/null)）" ;;
         esac
+    done
+    for maps in /proc/[0-9]*/maps; do
+        mapped=$(grep -m 1 -o ' /mnt/onboard.*' "$maps" 2>/dev/null) || continue
+        echo "  $maps →$mapped（$(cat "${maps%/maps}/comm" 2>/dev/null)）"
+    done
+}
+
+# 卸載失敗時最多試幾次（每次隔 1 秒）
+UNMOUNT_TRIES=10
+
+# 卸載 /mnt/onboard。剛接上線時 udev 的規則等短暫的行程可能還開著上面的檔案，失敗就隔 1 秒再試；
+# 沒有行程開著檔案（只剩核心或已結束行程的參照）才改用延遲卸載（umount -l）。
+# 一直有行程開著檔案時回傳失敗、busy 是那些行程的名稱：不讓它跟電腦同時寫同一個檔案系統
+unmount_onboard() {
+    try=1
+    while :; do
+        umount /mnt/onboard && return 0
+        open_files=$(holders)
+        if [ -z "$open_files" ] && umount -l /mnt/onboard; then
+            echo "zen.sh：一般卸載失敗、沒有行程開著檔案，改用延遲卸載（第 $try 次）"
+            return 0
+        fi
+        echo "zen.sh：卸不下 /mnt/onboard（第 $try 次，$(date '+%H:%M:%S')）；開著上面檔案的行程："
+        echo "$open_files"
+        if [ "$try" -ge "$UNMOUNT_TRIES" ]; then
+            busy=$(echo "$open_files" | sed -n 's/.*（\(.*\)）$/\1/p' | sort -u | xargs)
+            return 1
+        fi
+        try=$((try + 1))
+        sync
+        sleep 1
     done
 }
 
@@ -142,19 +173,10 @@ share_usb() {
     close_onboard_fds
     sync
     echo 3 >/proc/sys/vm/drop_caches
-    # 一般卸載失敗時：沒有行程開著上面的檔案（只剩核心或已結束行程的參照）才改用延遲卸載（umount -l，Plato 也這樣做）；
-    # 還有行程開著檔案時不連線，免得它跟電腦同時寫同一個檔案系統
-    if ! umount /mnt/onboard; then
-        open_files=$(holders)
-        if [ -z "$open_files" ] && umount -l /mnt/onboard; then
-            echo "zen.sh：一般卸載失敗、沒有行程開著檔案，改用延遲卸載"
-        else
-            echo "zen.sh：卸不下 /mnt/onboard；開著上面檔案的行程："
-            echo "$open_files"
-            back_to_log
-            notice=$(printf '無法連線到電腦\nKobo 的儲存空間正被使用')
-            return 1
-        fi
+    if ! unmount_onboard; then
+        back_to_log
+        notice=$(printf '無法連線到電腦\nKobo 的儲存空間正被使用：%s' "${busy:-（不明）}")
+        return 1
     fi
     udc=""
     case "$module" in

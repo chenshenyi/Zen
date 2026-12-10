@@ -148,8 +148,10 @@ Zen 執行時 Nickel 已經停掉，沒有人把儲存空間交給電腦，Zen �
      `/mnt/onboard/.adds/zen/zen.sh`，所以啟動時與連線前都關掉這個行程指向 `/mnt/onboard` 的描述元
      （2026-12-09 記錄檔：`/proc/<pid>/fd/10 → …/zen.sh` 擋住卸載，Mac 顯示儲存空間正被使用）。
   2. 從 `/proc/mounts` 讀 `/mnt/onboard` 的裝置、檔案系統與掛載選項（不寫死分割區）；從 `.kobo/version` 讀序號（第 1 欄）與韌體版本（第 3 欄）。
-  3. `sync`、寫 `3` 到 `/proc/sys/vm/drop_caches`、`umount /mnt/onboard`。失敗時看有沒有行程開著上面的檔案：沒有就改用 `umount -l`（延遲卸載）；
-     有就列出那些行程、不連線，重新開 Zen 顯示原因（不讓它跟電腦同時寫同一個檔案系統）。
+  3. `sync`、寫 `3` 到 `/proc/sys/vm/drop_caches`、`umount /mnt/onboard`。失敗時看有沒有行程開著上面的檔案（`fd`、`cwd`，以及 `maps` 裡 mmap 的檔案）：
+     沒有就改用 `umount -l`（延遲卸載）；有就列出那些行程、隔 1 秒再試，最多 10 次，還是不行才不連線，
+     重新開 Zen 顯示原因與那些行程的名稱（不讓它跟電腦同時寫同一個檔案系統）。
+     只試一次時「Kobo 的儲存空間正被使用」是機率性的：剛接上線時可能有短暫的行程（例如 udev 的規則）開著上面的檔案。
   4. 核心模組在 `/drivers/<平台>/`（平台是 Nickel 的 `PLATFORM` 環境變數；沒有時找 `/drivers/*`）：
      有 `g_mass_storage.ko` 就用它，參數 `file=<裝置> stall=0 removable=1 idVendor=0x2237 idProduct=0x4231 iManufacturer=Kobo iProduct=eReader-<韌體版本> iSerialNumber=<序號>`；
      否則用 `usb/gadget/g_file_storage.ko`（同一層有 `arcotg_udc.ko` 時先載入、等 2 秒），參數名稱不同：ID 是 `vendor`、`product`，字串是 `vendor_id`、`product_id`、`SN`。
