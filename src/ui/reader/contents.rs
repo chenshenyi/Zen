@@ -1,5 +1,6 @@
 //! 清單畫面：閱讀的目錄（依層級縮排，目前讀到的那一項左邊有黑條，點一項跳過去），
-//! 也用在書籤清單與跳轉標記的名稱（點一項送出對應的動作）。上方列右邊可以放按鈕（目錄的書籤鍵切到書籤清單）。
+//! 也用在書籤清單、跳轉標記清單與選項（點一項送出對應的動作）。上方列不畫時間與電量，右邊可以放按鈕：
+//! 目錄、書籤、跳轉標記三個清單放同樣三個鍵（`Reader::list_buttons`），目前這個反白。
 
 use super::document::Entry;
 use crate::app::{Action, Command, Context, Refresh, Screen};
@@ -10,7 +11,7 @@ use crate::input::gesture::{Direction, Gesture};
 use crate::render::graphics::Canvas;
 use crate::render::icons::Icon;
 use crate::ui::theme::{BAR_HEIGHT, BLACK, BODY_SIZE, LIGHT_GRAY, MENU_ROW, PADDING, THIN};
-use crate::ui::widgets::bar::{pager, top_bar};
+use crate::ui::widgets::bar::{pager, plain_bar};
 use crate::ui::widgets::hits::Hits;
 use crate::ui::widgets::text::{Align, label};
 
@@ -37,8 +38,9 @@ pub struct Contents {
     page: Option<usize>,
     pages: usize,
     hits: Hits<Target>,
-    /// 上方列右邊的按鈕：點了關掉清單、送出動作
+    /// 上方列右邊的按鈕：點了關掉清單、送出動作；`selected` 是目前這個清單自己的鍵（反白、不能點）
     buttons: Vec<(Icon, Action)>,
+    selected: Option<usize>,
     /// 沒有項目時的說明
     empty: &'static str,
 }
@@ -55,14 +57,16 @@ impl Contents {
             pages: 1,
             hits: Hits::default(),
             buttons: Vec::new(),
+            selected: None,
             empty: "這本書沒有目錄",
         }
     }
 
-    /// 上方列右邊加按鈕
+    /// 上方列右邊加按鈕；`selected` 是代表這個清單自己的那一個
     #[must_use]
-    pub fn with_buttons(mut self, buttons: Vec<(Icon, Action)>) -> Self {
+    pub fn with_buttons(mut self, (buttons, selected): (Vec<(Icon, Action)>, Option<usize>)) -> Self {
         self.buttons = buttons;
+        self.selected = selected;
         self
     }
 
@@ -87,6 +91,7 @@ impl Contents {
             pages: 1,
             hits: Hits::default(),
             buttons: Vec::new(),
+            selected: None,
             empty: "沒有選項",
         }
     }
@@ -103,17 +108,14 @@ impl Contents {
 }
 
 impl Screen for Contents {
-    fn shows_status(&self) -> bool {
-        true
-    }
-
     fn draw(&mut self, canvas: &mut Canvas, context: &Context) {
         self.hits.clear();
         let (bar, below) = canvas.rect().split_top(BAR_HEIGHT);
         let (list, bottom) = below.split_bottom(BAR_HEIGHT);
         let buttons: Vec<(Icon, Target)> =
             self.buttons.iter().enumerate().map(|(position, (icon, _))| (*icon, Target::Button(position))).collect();
-        top_bar(canvas, context, bar, (Some(Target::Back), &self.title), &buttons, &mut self.hits);
+        let heading = (Some(Target::Back), self.title.as_str());
+        plain_bar(canvas, context, bar, heading, (&buttons, self.selected), &mut self.hits);
         let per_page = index(quotient(list.height(), MENU_ROW)).max(1);
         self.pages = quotient_usize(self.entries.len() + per_page - 1, per_page).max(1);
         let page = self.page.unwrap_or_else(|| quotient_usize(self.current.unwrap_or(0), per_page)).min(self.pages - 1);

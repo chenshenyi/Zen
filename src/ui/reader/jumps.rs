@@ -1,12 +1,14 @@
 //! 跳轉標記（讀譜用）：在一頁的頁尾放一個按鈕，點了跳到另一個地方。
 //!
-//! 新增：分頁列的「跳轉」進入標記模式，記下目前這頁（標記放的地方）；用進度條、翻頁鍵或點左右翻到
-//! 要跳去的地方，按「確認標記」選名稱（預設是頁數，或反覆、D.S. 這類常用的），存好後回到原本那頁。
-//! 頁尾的標記手指一碰到就跳（不等抬起）。改名、刪除在書籤清單上方的「跳轉標記」鍵打開的清單裡。
+//! 分頁列的「跳轉」（或其他清單右上角的跳轉鍵）打開跳轉標記清單：第一項「新增跳轉標記」進入標記模式，
+//! 記下目前這頁（標記放的地方）；用進度條、翻頁鍵或點左右翻到要跳去的地方，按「確認標記」選名稱
+//! （預設是頁數，或反覆、D.S. 這類常用的），存好後回到原本那頁。其他項是已有的標記，點了改名或刪除。
+//! 頁尾的標記手指一碰到就跳（不等抬起）。
 //! 標記存在閱讀進度裡（`Progress::jumps`）。
 
 use std::iter;
 
+use super::bookmarks::list_buttons;
 use super::{Reader, Target};
 use crate::app::{Action, Command, Context, Refresh};
 use crate::base::geometry::{Point, Rect};
@@ -14,7 +16,6 @@ use crate::base::numeric::{quotient, round};
 use crate::data::library::{Jump, Position};
 use crate::input::gesture::Gesture;
 use crate::render::graphics::Canvas;
-use crate::render::icons::Icon;
 use crate::ui::overlays::notice::Notice;
 use crate::ui::reader::contents::Contents;
 use crate::ui::theme::{BLACK, PADDING, SMALL_SIZE, THICK, WHITE};
@@ -51,9 +52,10 @@ fn name_list(first: String) -> Command {
 }
 
 impl Reader {
-    /// 進入標記模式：記下標記要放的這頁，上下列留著
+    /// 進入標記模式：記下標記要放的這頁，上下列叫出來（翻頁用進度條、確認在分頁列）
     pub(super) fn start_marking(&mut self) -> Vec<Command> {
         self.marking = Some(self.document.position());
+        self.chrome = true;
         vec![Command::Redraw(Refresh::Partial)]
     }
 
@@ -151,24 +153,20 @@ impl Reader {
         skip
     }
 
-    /// 所有標記的清單（從書籤清單上方的鍵打開）：寫名稱、放在哪、跳到哪；點一項改名或刪除
+    /// 所有標記的清單：第一項新增，其他寫名稱、放在哪、跳到哪，點一項改名或刪除
     pub(super) fn jump_list(&mut self, context: &Context) -> Command {
         let here = self.jumps_here(context);
-        let choices = (0..self.progress.jumps.len())
-            .filter_map(|index| {
-                let jump = self.progress.jumps.get(index)?.clone();
-                let text = format!(
-                    "{}：{} → {}",
-                    jump.name,
-                    self.document.describe(jump.from),
-                    self.document.describe(jump.to)
-                );
-                Some((text, Action::EditJump(index)))
-            })
-            .collect();
-        let list = Contents::choices("跳轉標記", choices, here.first().copied())
-            .with_empty("還沒有跳轉標記：分頁列的「跳轉」可以新增")
-            .with_buttons(vec![(Icon::Bookmark, Action::ShowBookmarks)]);
+        let add = ("＋ 新增跳轉標記（從這頁跳出去）".to_owned(), Action::AddJump);
+        let marks = (0..self.progress.jumps.len()).filter_map(|index| {
+            let jump = self.progress.jumps.get(index)?.clone();
+            let text =
+                format!("{}：{} → {}", jump.name, self.document.describe(jump.from), self.document.describe(jump.to));
+            Some((text, Action::EditJump(index)))
+        });
+        let choices = iter::once(add).chain(marks).collect();
+        // 第一項是新增，標記從第二項開始
+        let list =
+            Contents::choices("跳轉標記", choices, here.first().map(|index| index + 1)).with_buttons(list_buttons(2));
         Command::Push(Box::new(list))
     }
 

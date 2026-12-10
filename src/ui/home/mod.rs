@@ -216,6 +216,7 @@ impl Screen for Home {
             | Action::RenameJump(_)
             | Action::DeleteJump(_)
             | Action::ShowJumps
+            | Action::AddJump
             | Action::EditJump(_) => Vec::new(),
         }
     }
