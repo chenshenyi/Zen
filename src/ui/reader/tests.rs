@@ -164,3 +164,24 @@ fn progress_is_written_after_a_pause_or_when_leaving_the_book() {
     run(&mut app, "tap 1300 1000\ntap 720 900\ntap 66 66\n", root).unwrap();
     assert_eq!(saved(), shown(fraction(&app)), "回書庫時寫檔");
 }
+
+#[test]
+fn writing_with_the_pen_hides_the_bars() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let library = Paths::under(root).books;
+    fs::create_dir_all(&library).unwrap();
+    fs::write(library.join("講義.pdf"), pdf::sample(3)).unwrap();
+    let font = Font::load(Path::new("assets/fonts/Iansui-Regular.ttf")).unwrap();
+    let simulator = Simulator::default();
+    let context = Context::load(Paths::under(root), font, simulator.unix_time());
+    let mut app = App::new(simulator, context, Box::new(Home::default()));
+    // 打開 PDF、點中間叫出上下列，再用筆寫一筆：進入手寫模式，上下列收起來
+    run(&mut app, "tap 700 200\ntap 720 900\ndraw 300 900 600 950\n", root).unwrap();
+    assert!(app.context().handwriting, "筆一碰就進入手寫模式");
+    run(&mut app, "press forward\n", root).unwrap();
+    let before = fraction(&app);
+    // 進度條還在的話這一下會跳到一半；收起來了就只是叫出上下列
+    run(&mut app, "tap 779 1722\n", root).unwrap();
+    assert!((fraction(&app) - before).abs() < f32::EPSILON, "上下列已經收起來：{before} → {}", fraction(&app));
+}

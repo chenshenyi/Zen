@@ -199,7 +199,11 @@ impl<P: Platform> App<P> {
             Input::Pen { time, phase, .. } => {
                 self.palm_until = time + PALM_GUARD;
                 // 筆碰到能寫的頁面：自動進入手寫模式（按翻頁鍵結束）
-                if phase == Phase::Down && self.stack.last().is_some_and(|screen| screen.inks()) {
+                if phase == Phase::Down
+                    && !self.context.handwriting
+                    && let Some(top) = self.stack.last_mut().filter(|screen| screen.inks())
+                {
+                    top.start_handwriting();
                     self.set_handwriting(true);
                 }
             }

@@ -47,8 +47,6 @@ pub enum Action {
     NameJump(String),
     RenameJump(usize),
     DeleteJump(usize),
-    /// 進入手寫模式（結束靠實體按鍵，見 `App::input`）
-    Handwriting,
     Exit,
     Reboot,
     /// 連線到電腦（分享儲存空間）
@@ -110,6 +108,9 @@ pub trait Screen: fmt::Debug {
     fn inks(&self) -> bool {
         false
     }
+
+    /// 進入手寫模式之前：收起叫出的選單列（手寫模式不收觸控，收不起來）
+    fn start_handwriting(&mut self) {}
 
     /// 有還沒寫進檔案的改動（閱讀進度、筆跡）。寫檔（暫存檔、fsync、rename）在 FAT 上慢，不在翻頁、抬筆時做；
     /// App 閒下來幾秒、休眠、離開、關掉這個畫面時呼叫 `persist`

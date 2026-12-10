@@ -96,7 +96,7 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 目前只有跳轉標記用它（一碰到就跳，閱讀頁把這次抬起的手勢略過）。
 
 **手寫筆**：筆最後一次碰到螢幕後 `PALM_GUARD`（0.6 秒）內的觸控丟掉（手掌）。筆碰到能寫的頁面（`Screen::inks`，目前是 PDF）
-或按 PDF 上方列的筆（`Context::handwriting`）就進入手寫模式：觸控完全不理，按翻頁鍵結束（那一下不翻頁），休眠也會結束；
+就進入手寫模式（`Context::handwriting`），進入前先呼叫 `Screen::start_handwriting` 收起叫出的上下列：觸控完全不理，按翻頁鍵結束（那一下不翻頁），休眠也會結束；
 螢幕驅動同時切到手寫模式（`Platform::set_handwriting`，見 [hardware.md](hardware.md)「手寫模式」）。
 筆跡直接畫在畫布上、用最快的 DU 波形送出；主迴圈一次收齊排隊中的輸入（筆在寫時多等 12 毫秒湊一批），
 一批筆跡合併成一次螢幕更新（`App::inputs`），面板每秒回報上百筆時更新不會排隊、互相碰撞。

@@ -1,5 +1,6 @@
-//! 閱讀畫面：點左三分之一往前翻、右三分之一往後翻、中間叫出上方列（返回、書籤、手寫）與下方的
+//! 閱讀畫面：點左三分之一往前翻、右三分之一往後翻、中間叫出上方列（返回、書籤）與下方的
 //! 進度條（點一下或滑過去跳到那裡）和分頁列（目錄、顯示調整、燈光調整、旋轉、跳轉）。
+//! PDF 用手寫筆一碰就進入手寫模式（`App::input`），叫出的上下列同時收起來。
 //! 跳轉標記（讀譜用）見 `jumps`：頁尾的按鈕點了跳到另一頁。
 //! 翻頁用灰階局部更新，每翻幾頁（設定）全畫面閃一次清殘影；每次翻頁都存進度。
 
@@ -187,10 +188,6 @@ impl Reader {
                 self.save(context);
                 vec![Command::Redraw(Refresh::Fast)]
             }
-            Target::Handwriting => {
-                self.chrome = false;
-                vec![Command::Act(Action::Handwriting)]
-            }
             Target::Progress => {
                 let frame = self.frame(context);
                 self.document.go_to_fraction(fraction_at(self.track, point.x), frame, context);
@@ -275,10 +272,7 @@ impl Screen for Reader {
         self.draw_footer(canvas, context);
         if self.chrome {
             let bookmark = if self.bookmarked(context).is_some() { Icon::BookmarkFilled } else { Icon::Bookmark };
-            let mut buttons = vec![(bookmark, Target::Bookmark)];
-            if self.document.inks() {
-                buttons.push((Icon::Pen, Target::Handwriting));
-            }
+            let buttons = vec![(bookmark, Target::Bookmark)];
             let marking = self.marking.is_some();
             let (title, buttons) = if marking { (MARKING_TITLE, Vec::new()) } else { (self.title.as_str(), buttons) };
             let bar = self.screen.split_top(BAR_HEIGHT).0;
@@ -300,6 +294,10 @@ impl Screen for Reader {
 
     fn inks(&self) -> bool {
         self.document.inks()
+    }
+
+    fn start_handwriting(&mut self) {
+        self.chrome = false;
     }
 
     fn handle(&mut self, gesture: Gesture, context: &mut Context, canvas: &mut Canvas) -> Vec<Command> {
@@ -400,8 +398,7 @@ impl Screen for Reader {
             | Action::Exit
             | Action::Reboot
             | Action::ShareUsb
-            | Action::TogglePowerSaving
-            | Action::Handwriting => Vec::new(),
+            | Action::TogglePowerSaving => Vec::new(),
         }
     }
 }

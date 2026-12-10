@@ -24,7 +24,6 @@ pub enum Icon {
     Contents,
     Bookmark,
     BookmarkFilled,
-    Pen,
     Light,
     Warmth,
     Rotate,
@@ -53,7 +52,6 @@ impl Icon {
             Self::Contents => include_str!("../../../assets/icons/contents.svg"),
             Self::Bookmark => include_str!("../../../assets/icons/bookmark.svg"),
             Self::BookmarkFilled => include_str!("../../../assets/icons/bookmark-filled.svg"),
-            Self::Pen => include_str!("../../../assets/icons/pen.svg"),
             Self::Light => include_str!("../../../assets/icons/light.svg"),
             Self::Warmth => include_str!("../../../assets/icons/warmth.svg"),
             Self::Rotate => include_str!("../../../assets/icons/rotate.svg"),
@@ -145,7 +143,7 @@ pub fn coverage_at(mask: &Mask, column: i32, row: i32) -> u8 {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 24] = [
+    const ALL: [Icon; 23] = [
         Icon::Back,
         Icon::ChevronLeft,
         Icon::ChevronRight,
@@ -153,7 +151,6 @@ mod tests {
         Icon::Contents,
         Icon::Bookmark,
         Icon::BookmarkFilled,
-        Icon::Pen,
         Icon::Light,
         Icon::Warmth,
         Icon::Rotate,

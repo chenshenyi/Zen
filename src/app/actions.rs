@@ -1,4 +1,4 @@
-//! App 自己處理的動作（轉向、前光、省電模式、存設定、離開、手寫模式）；其他動作交給最上層的畫面。
+//! App 自己處理的動作（轉向、前光、省電模式、存設定、離開）；其他動作交給最上層的畫面。
 
 use super::{Action, App, Outcome, Platform, Refresh};
 
@@ -40,11 +40,6 @@ impl<P: Platform> App<P> {
             }
             Action::ShareUsb => {
                 self.finish(Outcome::ShareUsb);
-                Some(Refresh::Partial)
-            }
-            Action::Handwriting => {
-                self.context.handwriting = true;
-                self.platform.set_handwriting(true);
                 Some(Refresh::Partial)
             }
             Action::Sort(_)
