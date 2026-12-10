@@ -11,6 +11,7 @@ mod tests;
 
 use std::collections::VecDeque;
 use std::sync::atomic::AtomicU32;
+use std::time::Duration;
 
 pub use context::Context;
 pub use platform::{Platform, Status, Woke};
@@ -315,6 +316,13 @@ impl<P: Platform> App<P> {
             f64::INFINITY
         };
         minute.min(idle).min(persist).max(MIN_WAKE)
+    }
+
+    /// 主迴圈等輸入最多等多久（`next_wake`）；沒有要醒來的事（無限大）時是 `Duration::MAX`，一直等到有輸入。
+    /// 例如閱讀時（沒有時鐘）問要不要連線到電腦（不自動休眠）
+    #[must_use]
+    pub fn next_wait(&self) -> Duration {
+        Duration::try_from_secs_f64(self.next_wake()).unwrap_or(Duration::MAX)
     }
 
     /// 定時呼叫：先寫進還沒寫的改動；沒操作超過設定的時間就關前光、再久就休眠（問要不要連線到電腦時都不做）；

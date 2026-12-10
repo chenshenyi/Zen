@@ -11,7 +11,6 @@ use std::process::ExitCode;
 fn run() -> Result<(), String> {
     use std::env;
     use std::fs;
-    use std::time::Duration;
 
     use zen::app::{App, Context, Outcome, Platform};
     use zen::data::paths::Paths;
@@ -43,7 +42,7 @@ fn run() -> Result<(), String> {
             break outcome;
         }
         // 沒有輸入時只在時鐘換分鐘或該休眠時醒來（`App::next_wake`）
-        let batch = app.platform().next_batch(Duration::from_secs_f64(app.next_wake()));
+        let batch = app.platform().next_batch(app.next_wait());
         if batch.is_empty() {
             app.tick();
         } else {
