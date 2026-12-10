@@ -4,14 +4,21 @@
 # 輸出寫到 ~/.local/state/zen/zen.log（上一次的改名成 zen.log.old）。步驟見 docs/hardware.md「啟動、退出與休眠」。
 # Zen 要連線到電腦時（留下 .usb），這裡把儲存空間交給電腦，拔線或電腦退出後掛回來、再開 Zen（「連線到電腦」）。
 
-# 連線到電腦時要卸載 /mnt/onboard，這個腳本不能開著上面的檔：先複製到 /tmp，從那裡執行
-if [ "$ZEN_FROM_TMP" != 1 ]; then
-    cp -f "$0" /tmp/zen.sh || exit 1
-    ZEN_FROM_TMP=1 exec /bin/sh /tmp/zen.sh "$@"
-fi
+# 連線到電腦時要卸載 /mnt/onboard，這個腳本不能開著上面的檔，所以從 /tmp 的複本執行。
+# NickelMenu 的選單項目（packaging/kobo/nm/zen）先複製再用 /bin/sh 執行 /tmp 那份，shell 從頭到尾沒開過這裡的檔。
+# 直接執行這裡的檔時（舊的選單項目）才在這裡複製、exec；但 Kobo 的 busybox 執行 /bin/sh 不換行程，
+# 讀這個檔的描述元（10，之後被 shell 搬到 11）一直開著、關不掉，連線到電腦會失敗、顯示「正被使用：zen.sh」
+# （2026-12-10 記錄檔：/proc/<pid>/fd/10 → …/zen.sh，行程名稱還是 zen.sh）。
+# 不改用延遲卸載：檔案系統還被參照時，掛回來會沿用舊的快取，看不到電腦寫的內容
+case "$0" in
+    /tmp/zen.sh) ;;
+    *)
+        cp -f "$0" /tmp/zen.sh || exit 1
+        exec /bin/sh /tmp/zen.sh "$@"
+        ;;
+esac
 
-# 關掉這個行程開著、指向 /mnt/onboard 的檔案描述元。shell 讀腳本用的描述元（通常是 10）在 exec 之後
-# 還留著：/tmp 的這份仍開著 /mnt/onboard/.adds/zen/zen.sh，卸載會失敗（2026-12-09 記錄檔）
+# 關掉這個行程開著、指向 /mnt/onboard 的檔案描述元（shell 自己讀腳本用的關不掉，見上面）
 close_onboard_fds() {
     for link in /proc/$$/fd/*; do
         fd=${link##*/}
@@ -103,7 +110,7 @@ comm_of() {
 
 # 開著 /mnt/onboard 上的檔案、工作目錄在那裡，或以可寫的共享方式 mmap 了上面檔案的行程：有這些就不連線，
 # 免得它跟電腦同時寫同一個檔案系統。maps 只讀或私有的對應（執行檔、函式庫）不會寫回，延遲卸載後不影響電腦，
-# 只由 mapped 記下來（2026-12-10 實機：把它們也算進來後一律顯示「正被使用：zen.sh」，之前延遲卸載能連線）
+# 只由 mapped 記下來
 holders() {
     for link in /proc/[0-9]*/fd/* /proc/[0-9]*/cwd; do
         target=$(readlink "$link" 2>/dev/null)
