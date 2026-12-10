@@ -91,6 +91,11 @@ pub trait Screen: fmt::Debug {
         Vec::new()
     }
 
+    /// 畫出狀態列（時鐘、電量）：沒有畫出來的時候 App 不為了換分鐘醒來重畫
+    fn shows_status(&self) -> bool {
+        false
+    }
+
     /// 畫面送到螢幕之後的空檔：預先準備接下來可能要用的東西
     fn idle(&mut self, _context: &Context) {}
 

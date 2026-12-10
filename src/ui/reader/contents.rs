@@ -103,6 +103,10 @@ impl Contents {
 }
 
 impl Screen for Contents {
+    fn shows_status(&self) -> bool {
+        true
+    }
+
     fn draw(&mut self, canvas: &mut Canvas, context: &Context) {
         self.hits.clear();
         let (bar, below) = canvas.rect().split_top(BAR_HEIGHT);

@@ -242,6 +242,11 @@ impl Reader {
 }
 
 impl Screen for Reader {
+    /// 上方列（含時鐘、電量）只在叫出選單時畫
+    fn shows_status(&self) -> bool {
+        self.chrome
+    }
+
     fn unsaved(&self) -> bool {
         self.progress_unsaved || self.document.unsaved()
     }

@@ -289,14 +289,14 @@ impl<P: Platform> App<P> {
         self.redraw(Refresh::Partial);
     }
 
-    /// 沒有輸入時下一次要醒來的時間（秒）：時鐘換分鐘的時候（狀態列的時鐘只到分）、該自動休眠的時候，
+    /// 沒有輸入時下一次要醒來的時間（秒）：畫面上有時鐘時換分鐘的時候（狀態列的時鐘只到分）、該自動休眠的時候，
     /// 或有還沒寫的改動時停手幾秒後，取最早的。
     /// 中間沒有別的事要做，不用定時醒來
     #[must_use]
     pub fn next_wake(&self) -> f64 {
         let now = self.platform.now();
-        // 過了整分再多等一點，醒來時時鐘一定已經換了
-        let minute = 60.0 - now.rem_euclid(60.0) + MINUTE_MARGIN;
+        // 過了整分再多等一點，醒來時時鐘一定已經換了；畫面上沒有時鐘時不用醒來
+        let minute = if self.shows_status() { 60.0 - now.rem_euclid(60.0) + MINUTE_MARGIN } else { f64::INFINITY };
         let idle = self.idle_wait(now);
         // 有還沒寫的改動（翻頁、寫字）時，停手 `PERSIST_AFTER` 秒就醒來寫檔：連續翻頁、寫字時不寫
         let persist = if self.stack.iter().any(|screen| screen.unsaved()) {
@@ -315,9 +315,15 @@ impl<P: Platform> App<P> {
         if self.idle_step() {
             return;
         }
-        if self.platform.status() != self.context.status {
+        if self.shows_status() && self.platform.status() != self.context.status {
             self.redraw(Refresh::Partial);
         }
+    }
+
+    /// 看得到的畫面（最上層的整頁畫面與疊在上面的）有沒有畫出狀態列
+    fn shows_status(&self) -> bool {
+        let first = self.stack.iter().rposition(|screen| !screen.is_overlay()).unwrap_or(0);
+        self.stack.iter().skip(first).any(|screen| screen.shows_status())
     }
 
     fn run(&mut self, commands: Vec<Command>) {
