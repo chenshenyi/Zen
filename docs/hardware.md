@@ -110,7 +110,8 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
 ## 啟動、退出與休眠
 
 - 從 NickelMenu 啟動：在 `/mnt/onboard/.adds/nm/` 放一個設定檔，一行
-  `menu_item:main:Zen:cmd_spawn:quiet:/mnt/onboard/.adds/zen/zen.sh`。
+  `menu_item:main:Zen:cmd_spawn:quiet:cp -f /mnt/onboard/.adds/zen/zen.sh /tmp/zen.sh && exec /bin/sh /tmp/zen.sh`
+  （NickelMenu 把這行交給 `/bin/sh -c`，在 `/` 底下執行；先複製到 `/tmp` 的原因見「連線到電腦」）。
   新版韌體（4.23.15505 起）沒有左上角的主選單，NickelMenu 在底下的分頁列加一個按鈕，點了開選單（只有一項也一樣）。
   按鈕的名字與圖示用 NickelMenu 的實驗性設定換：`experimental:menu_main_15505_label`、`_icon`、`_icon_active`（圖示是 QPixmap 讀得了的路徑，
   NickelMenu 縮放成原本圖示的大小；讀不了時用回原本的）。NickelMenu 本身由 `.kobo/KoboRoot.tgz` 安裝，會解出 `.adds/nm/doc`。
@@ -147,13 +148,13 @@ Zen 執行時 Nickel 已經停掉，沒有人把儲存空間交給電腦，Zen �
   （另外 30 秒重讀一次，萬一驅動沒送 uevent；開不了 netlink 時退回每秒讀一次；**還沒在實機確認 uevent 會送**，記錄檔寫「等 uevent」或「每秒讀一次」），
   變了才問；一開始的狀態不算（電腦退出、Zen 重新開起來時線還接著）。接上電腦也會叫醒休眠中的 Zen。
 - 使用者按「連線」後 Zen 把螢幕換成「已連線到電腦」（電子紙停在這一頁）、留下 `~/.local/state/zen/.usb`、結束，其餘由 `zen.sh` 做：
-  1. 腳本在一開始就把自己複製到 `/tmp` 從那裡執行、工作目錄是 `/`，連線時輸出先寫到 `/tmp/zen-usb.log`：
-     開著 `/mnt/onboard` 上任何檔案都卸載不了。`exec` 到 `/tmp` 那份之後，shell 讀腳本用的描述元（通常是 10）還開著
-     `/mnt/onboard/.adds/zen/zen.sh`，所以啟動時與連線前都關掉這個行程指向 `/mnt/onboard` 的描述元
-     （2026-12-09 記錄檔：`/proc/<pid>/fd/10 → …/zen.sh` 擋住卸載，Mac 顯示儲存空間正被使用）。
+  1. 開著 `/mnt/onboard` 上任何檔案都卸載不了，所以腳本從 `/tmp` 的複本執行、工作目錄是 `/`，連線時輸出先寫到 `/tmp/zen-usb.log`。
+     複製由 NickelMenu 的選單項目做，執行的 shell 從沒開過 `/mnt/onboard` 上的腳本。腳本自己複製再 `exec /bin/sh` 行不通：
+     Kobo 的 busybox 執行 `/bin/sh` 不換行程（行程名稱還是 `zen.sh`），讀原本腳本的描述元（10，被 shell 搬到 11）一直開著、關不掉
+     （2026-12-09、12-10 記錄檔：`/proc/<pid>/fd/10 → …/zen.sh` 擋住卸載，畫面顯示「正被使用：zen.sh」）。
+     舊的選單項目直接執行 `.adds/zen/zen.sh` 時仍會這樣失敗；不改用延遲卸載，因為檔案系統還被參照時，掛回來會沿用舊的快取、看不到電腦寫的內容。
   2. 從 `/proc/mounts` 讀 `/mnt/onboard` 的裝置、檔案系統與掛載選項（不寫死分割區）；從 `.kobo/version` 讀序號（第 1 欄）與韌體版本（第 3 欄）。
-  3. `sync`、寫 `3` 到 `/proc/sys/vm/drop_caches`、`umount /mnt/onboard`。失敗時看有沒有行程開著上面的檔案（`fd`、`cwd`，以及 `maps` 裡可寫的共享對應 `rw-s`）；只讀或私有的 mmap（執行檔、函式庫）不會寫回，不算，只記進記錄檔
-     （2026-12-10：連只讀的 mmap 都算進來時，Zen 裡連線一律顯示「正被使用：zen.sh」）：
+  3. `sync`、寫 `3` 到 `/proc/sys/vm/drop_caches`、`umount /mnt/onboard`。失敗時看有沒有行程開著上面的檔案（`fd`、`cwd`，以及 `maps` 裡可寫的共享對應 `rw-s`）；只讀或私有的 mmap（執行檔、函式庫）不會寫回，不算，只記進記錄檔：
      沒有就改用 `umount -l`（延遲卸載）；有就列出那些行程、隔 1 秒再試，最多 10 次，還是不行才不連線，
      重新開 Zen 顯示原因與那些行程的名稱（不讓它跟電腦同時寫同一個檔案系統）。
      只試一次時「Kobo 的儲存空間正被使用」是機率性的：剛接上線時可能有短暫的行程（例如 udev 的規則）開著上面的檔案。

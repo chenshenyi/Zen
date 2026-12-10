@@ -1,5 +1,6 @@
 # Zen：NickelMenu 的選單項目（安裝到 /mnt/onboard/.adds/nm/zen）
-menu_item:main:Zen:cmd_spawn:quiet:/mnt/onboard/.adds/zen/zen.sh
+# 先把 zen.sh 複製到 /tmp 再執行那份：shell 不開 /mnt/onboard 上的腳本，連線到電腦時卸載得掉
+menu_item:main:Zen:cmd_spawn:quiet:cp -f /mnt/onboard/.adds/zen/zen.sh /tmp/zen.sh && exec /bin/sh /tmp/zen.sh
 # 新版韌體底下分頁列的 NickelMenu 按鈕改叫 Zen、換成 Zen 的圖示（NickelMenu 依原本的圖示大小縮放）；
 # 這些是 NickelMenu 的實驗性設定，可能要重開機才生效，載入失敗時用回原本的圖示
 experimental:menu_main_15505_label:Zen
