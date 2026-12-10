@@ -400,6 +400,7 @@ impl Screen for Reader {
             | Action::Exit
             | Action::Reboot
             | Action::ShareUsb
+            | Action::TogglePowerSaving
             | Action::Handwriting => Vec::new(),
         }
     }

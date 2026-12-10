@@ -1,4 +1,4 @@
-//! App 自己處理的動作（轉向、前光、存設定、離開、手寫模式）；其他動作交給最上層的畫面。
+//! App 自己處理的動作（轉向、前光、省電模式、存設定、離開、手寫模式）；其他動作交給最上層的畫面。
 
 use super::{Action, App, Outcome, Platform, Refresh};
 
@@ -19,6 +19,12 @@ impl<P: Platform> App<P> {
                 self.context.settings.light = light;
                 self.platform.set_light(light);
                 Some(Refresh::Fast)
+            }
+            Action::TogglePowerSaving => {
+                let settings = &mut self.context.settings;
+                settings.power_saving = !settings.power_saving;
+                self.context.save_settings();
+                Some(Refresh::Partial)
             }
             Action::SaveSettings => {
                 self.context.save_settings();
