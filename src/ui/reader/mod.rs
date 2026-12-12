@@ -25,7 +25,6 @@ use tabs::{Target, configured_tabs};
 
 use crate::app::{Action, Command, Context, Refresh, Screen};
 use crate::base::geometry::{Point, Rect};
-use crate::base::log::warn;
 use crate::base::numeric::{quotient, round};
 use crate::data::library::{Book, Kind, Position, Progress};
 use crate::document::epub::Epub;
@@ -239,11 +238,6 @@ impl Reader {
 }
 
 impl Screen for Reader {
-    /// 上方列（含時鐘、電量）只在叫出選單時畫
-    fn shows_status(&self) -> bool {
-        self.chrome
-    }
-
     fn unsaved(&self) -> bool {
         self.progress_unsaved || self.document.unsaved()
     }
@@ -253,9 +247,8 @@ impl Screen for Reader {
         if !mem::take(&mut self.progress_unsaved) {
             return;
         }
-        if let Err(error) = self.progress.save(&context.paths.data, &self.book.id) {
-            warn(&format!("存不了閱讀進度：{error}"));
-        }
+        // 存不了就放棄這一次（不留記錄）；下一次翻頁後會再寫
+        let _ignored: Result<(), String> = self.progress.save(&context.paths.data, &self.book.id);
     }
 
     fn idle(&mut self, context: &Context) {

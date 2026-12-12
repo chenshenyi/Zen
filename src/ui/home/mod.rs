@@ -94,10 +94,6 @@ impl Home {
 }
 
 impl Screen for Home {
-    fn shows_status(&self) -> bool {
-        true
-    }
-
     fn draw(&mut self, canvas: &mut Canvas, context: &Context) {
         self.hits.clear();
         let (bar, below) = canvas.rect().split_top(BAR_HEIGHT);

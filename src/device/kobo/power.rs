@@ -7,7 +7,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fs, io, mem, ptr};
 
 use crate::app::Status;
-use crate::base::log::warn;
 use crate::data::settings::Light;
 
 const BRIGHTNESS: &str = "/sys/class/backlight/mxc_msp430.0/brightness";
@@ -15,14 +14,14 @@ const WARMTH: &str = "/sys/class/leds/aw99703-bl_FL1/color";
 const POWER_SUPPLY: &str = "/sys/class/power_supply";
 const STATE_EXTENDED: &str = "/sys/power/state-extended";
 const STATE: &str = "/sys/power/state";
+const CPUS: &str = "/sys/devices/system/cpu";
 const SECOND_CORE: &str = "/sys/devices/system/cpu/cpu1/online";
 /// RTC 的鬧鐘：寫「+秒數」設定、寫 0 取消；響了會把機器從休眠叫醒
 const WAKE_ALARM: &str = "/sys/class/rtc/rtc0/wakealarm";
 
 fn write(path: &str, value: &str) {
-    if let Err(error) = fs::write(path, value) {
-        warn(&format!("寫不了 {path}：{error}"));
-    }
+    // 驅動與 sysfs 寫不了時不讓程式停下來，也不留記錄
+    let _ignored: io::Result<()> = fs::write(path, value);
 }
 
 pub fn set_light(light: Light) {
@@ -62,15 +61,11 @@ fn battery() -> Option<&'static Path> {
             let is_battery =
                 |folder: &&PathBuf| fs::read_to_string(folder.join("type")).is_ok_and(|kind| kind.trim() == "Battery");
             // 先找類型是 Battery 的，沒有就用第一個有電量的
-            let found = folders
+            folders
                 .iter()
                 .find(|folder| is_battery(folder) && has_capacity(folder))
                 .or_else(|| folders.iter().find(has_capacity))
-                .cloned();
-            if found.is_none() {
-                warn(&format!("{POWER_SUPPLY} 底下找不到電池，不顯示電量"));
-            }
-            found
+                .cloned()
         })
         .as_deref()
 }
@@ -94,9 +89,7 @@ pub fn prepare_suspend(light: Light) {
 /// # Errors
 /// 寫 `/sys/power/state` 失敗
 pub fn enter_suspend() -> io::Result<()> {
-    if let Err(error) = Command::new("sync").status() {
-        warn(&format!("sync 失敗：{error}"));
-    }
+    let _ignored: io::Result<_> = Command::new("sync").status();
     fs::write(STATE, "mem")
 }
 
@@ -114,23 +107,31 @@ pub fn finish_suspend(light: Light) {
     set_light(light);
 }
 
-/// 手寫模式時驅動的影像處理執行緒會佔滿一個核心，至少要兩個核心在線上才不會拖慢輸入（docs/hardware.md「手寫模式」）。
-/// 第二個核心關著就打開，回傳有沒有打開（結束手寫模式時用 `offline_second_core` 關回去，閒著時少一個核心耗電）
-#[must_use]
-pub fn online_second_core() -> bool {
-    let mut opened = false;
-    if fs::read_to_string(SECOND_CORE).is_ok_and(|value| value.trim() == "0") {
-        match fs::write(SECOND_CORE, b"1") {
-            Ok(()) => opened = true,
-            Err(error) => warn(&format!("打不開第二個核心：{error}")),
+/// 只留第一個核心：其他核心（`cpu1` 以後有 `online` 的）在線上的都關掉。啟動時呼叫；回到 Kobo 原本的系統後由 Nickel 自己管核心
+pub fn offline_other_cores() {
+    let Ok(entries) = fs::read_dir(CPUS) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let secondary = name
+            .to_str()
+            .and_then(|name| name.strip_prefix("cpu"))
+            .and_then(|number| number.parse::<u32>().ok())
+            .is_some_and(|number| number > 0);
+        let online = entry.path().join("online");
+        if secondary && fs::read_to_string(&online).is_ok_and(|value| value.trim() == "1") {
+            let _ignored: io::Result<()> = fs::write(&online, b"0");
         }
     }
-    opened
+}
+
+/// 手寫模式時驅動的影像處理執行緒會佔滿一個核心，至少要兩個核心在線上才不會拖慢輸入（docs/hardware.md「手寫模式」）。
+/// 只有這時打開第二個核心，回傳有沒有打開（結束手寫模式時用 `offline_second_core` 關回去）
+#[must_use]
+pub fn online_second_core() -> bool {
+    fs::read_to_string(SECOND_CORE).is_ok_and(|value| value.trim() == "0") && fs::write(SECOND_CORE, b"1").is_ok()
 }
 
 /// 把 `online_second_core` 打開的第二個核心關回去
 pub fn offline_second_core() {
-    if let Err(error) = fs::write(SECOND_CORE, b"0") {
-        warn(&format!("關不了第二個核心：{error}"));
-    }
+    let _ignored: io::Result<()> = fs::write(SECOND_CORE, b"0");
 }

@@ -10,7 +10,6 @@ use hayro::hayro_syntax::Pdf;
 use super::document::{Document, Entry, Inked, Pen};
 use crate::app::Context;
 use crate::base::geometry::{Point, Rect};
-use crate::base::log::warn;
 use crate::base::numeric::{ceil, f32_from_i32, f32_from_usize, index, multiply_add, quotient, signed};
 use crate::data::ink::{Ink, Stroke};
 use crate::data::library::Position;
@@ -283,9 +282,8 @@ impl Document for PdfDocument {
             return;
         }
         self.ink_unsaved = false;
-        if let Err(error) = self.ink.save(&self.data, &self.id) {
-            warn(&format!("存不了筆跡：{error}"));
-        }
+        // 存不了就放棄這一次（不留記錄）；之後再寫筆跡時會整份重寫
+        let _ignored: Result<(), String> = self.ink.save(&self.data, &self.id);
     }
 
     fn pen(&mut self, pen: Pen, canvas: &mut Canvas, context: &Context) -> Inked {

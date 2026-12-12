@@ -1,7 +1,7 @@
 #!/bin/sh
 # 在 Kobo 上啟動 Zen：停掉 Nickel 與 Wi-Fi，執行 Zen，結束後重新開機、關機或把 Nickel 開回來。
 # 由 NickelMenu 呼叫。程式在 .adds/zen/；設定與書庫照 XDG 放在 HOME（/mnt/onboard）底下，
-# 輸出寫到 ~/.local/state/zen/zen.log（上一次的改名成 zen.log.old）。步驟見 docs/hardware.md「啟動、退出與休眠」。
+# 不留任何記錄：輸出一律丟到 /dev/null（舊版留下的 zen.log 刪掉）。步驟見 docs/hardware.md「啟動、退出與休眠」。
 # Zen 要連線到電腦時（留下 .usb），這裡把儲存空間交給電腦，拔線或電腦退出後掛回來、再開 Zen（「連線到電腦」）。
 
 # 連線到電腦時要卸載 /mnt/onboard，這個腳本不能開著上面的檔，所以從 /tmp 的複本執行。
@@ -34,19 +34,17 @@ home=/mnt/onboard/.adds/zen
 # Zen 的 HOME；只給 zen 這個程序，Nickel 重新啟動時沿用原本的環境
 zen_home=/mnt/onboard
 state="$zen_home/.local/state/zen"
-log="$state/zen.log"
 # 工作目錄不留在 /mnt/onboard（連線到電腦時要卸載）
 cd / || exit 1
+exec >/dev/null 2>&1
 mkdir -p "$state"
-[ -e "$log" ] && mv -f "$log" "$state/zen.log.old"
-exec >"$log" 2>&1
-echo "zen.sh：$(date)"
+rm -f "$state/zen.log" "$state/zen.log.old"
 
 # 只在 Sage（383）上執行
 model=$(cut -d, -f6 /mnt/onboard/.kobo/version)
 case "$model" in
     *383) ;;
-    *) echo "zen.sh：型號 $model 不是 Kobo Sage"; exit 1 ;;
+    *) exit 1 ;;
 esac
 
 # 記下 Nickel 的環境變數：Wi-Fi 介面與模組、Nickel 的家目錄、語言
@@ -69,9 +67,6 @@ wpa_cli -i "$INTERFACE" terminate
 ifconfig "$INTERFACE" down
 [ -e /dev/wmtWifi ] && echo 0 >/dev/wmtWifi
 
-# 連線到電腦期間的輸出先寫在這裡，掛回 /mnt/onboard 後接到記錄檔後面
-usb_log=/tmp/zen-usb.log
-
 # USB 線有沒有接著：type 是 USB 的電源的 online 不是 0（Sage 接 Mac 時是 2，不是 1）；沒有這個電源時看電池是不是在放電
 usb_online() {
     for supply in /sys/class/power_supply/*; do
@@ -87,14 +82,6 @@ usb_online() {
 # 連續幾秒沒有 USB 電源才算拔線
 UNPLUGGED_CHECKS=3
 
-# 各電源的 type、online、status（記錄斷線的原因）
-supplies() {
-    for supply in /sys/class/power_supply/*; do
-        printf '%s %s online=%s status=%s　' "${supply##*/}" "$(cat "$supply/type" 2>/dev/null)" \
-            "$(cat "$supply/online" 2>/dev/null)" "$(cat "$supply/status" 2>/dev/null)"
-    done
-}
-
 # /proc/<pid>/… 的行程名稱
 comm_of() {
     pid=${1#/proc/}
@@ -102,8 +89,7 @@ comm_of() {
 }
 
 # 開著 /mnt/onboard 上的檔案、工作目錄在那裡，或以可寫的共享方式 mmap 了上面檔案的行程：有這些就不連線，
-# 免得它跟電腦同時寫同一個檔案系統。maps 只讀或私有的對應（執行檔、函式庫）不會寫回，延遲卸載後不影響電腦，
-# 只由 mapped 記下來
+# 免得它跟電腦同時寫同一個檔案系統。maps 只讀或私有的對應（執行檔、函式庫）不會寫回，延遲卸載後不影響電腦
 holders() {
     for link in /proc/[0-9]*/fd/* /proc/[0-9]*/cwd; do
         target=$(readlink "$link" 2>/dev/null)
@@ -113,14 +99,6 @@ holders() {
     done
     for maps in /proc/[0-9]*/maps; do
         mapped=$(awk '$2 ~ /^.w.s/ && $6 ~ /^\/mnt\/onboard/ { print $2, $6; exit }' "$maps" 2>/dev/null)
-        if [ -n "$mapped" ]; then echo "  $maps → $mapped（$(comm_of "$maps")）"; fi
-    done
-}
-
-# 只讀或私有地 mmap 了 /mnt/onboard 上檔案的行程（不擋連線，記錄用）
-mapped() {
-    for maps in /proc/[0-9]*/maps; do
-        mapped=$(awk '$2 !~ /^.w.s/ && $6 ~ /^\/mnt\/onboard/ { print $2, $6; exit }' "$maps" 2>/dev/null)
         if [ -n "$mapped" ]; then echo "  $maps → $mapped（$(comm_of "$maps")）"; fi
     done
 }
@@ -137,12 +115,8 @@ unmount_onboard() {
         umount /mnt/onboard && return 0
         open_files=$(holders)
         if [ -z "$open_files" ] && umount -l /mnt/onboard; then
-            echo "zen.sh：一般卸載失敗、沒有行程開著檔案，改用延遲卸載（第 $try 次）；只讀 mmap 的行程："
-            mapped
             return 0
         fi
-        echo "zen.sh：卸不下 /mnt/onboard（第 $try 次，$(date '+%H:%M:%S')）；開著上面檔案的行程："
-        echo "$open_files"
         if [ "$try" -ge "$UNMOUNT_TRIES" ]; then
             busy=$(echo "$open_files" | sed -n 's/.*（\(.*\)）$/\1/p' | sort -u | xargs)
             return 1
@@ -151,12 +125,6 @@ unmount_onboard() {
         sync
         sleep 1
     done
-}
-
-# 輸出接回 /mnt/onboard 上的記錄檔
-back_to_log() {
-    exec >>"$log" 2>&1
-    [ -e "$usb_log" ] && cat "$usb_log" && rm -f "$usb_log"
 }
 
 # 把儲存空間交給電腦，拔線或電腦退出後掛回來。失敗時 notice 是給 Zen 顯示的原因（標題、換行、說明）
@@ -168,7 +136,6 @@ share_usb() {
     set -- $(awk '$2 == "/mnt/onboard" { print $1, $3, $4 }' /proc/mounts)
     device=$1 fstype=$2 options=$3
     if [ ! -b "$device" ]; then
-        echo "zen.sh：找不到 /mnt/onboard 的裝置（$device）"
         notice=$(printf '無法連線到電腦\n找不到儲存空間')
         return 1
     fi
@@ -180,18 +147,14 @@ share_usb() {
         done
     done
     if [ -z "$module" ]; then
-        echo "zen.sh：找不到 USB 儲存的核心模組；/drivers 裡有：$(ls /drivers 2>&1)"
         notice=$(printf '無法連線到電腦\n找不到 USB 儲存的核心模組')
         return 1
     fi
-    echo "zen.sh：連線到電腦：$device（$fstype，$options），模組 $module"
 
-    exec >>"$usb_log" 2>&1
     close_onboard_fds
     sync
     echo 3 >/proc/sys/vm/drop_caches
     if ! unmount_onboard; then
-        back_to_log
         notice=$(printf '無法連線到電腦\nKobo 的儲存空間正被使用：%s' "${busy:-（不明）}")
         return 1
     fi
@@ -215,29 +178,24 @@ share_usb() {
         # 等電腦退出（LUN 的 file 變空）或拔線
         sleep 3
         lun=$(find /sys/devices -path '*/lun*/file' 2>/dev/null | head -n 1)
-        echo "zen.sh：已連線（$(date '+%H:%M:%S')）；LUN $lun；$(supplies)"
         # 電源的 online 偶爾會短暫變 0（充電狀態切換時），連續 UNPLUGGED_CHECKS 次才算拔線
         offline=0
         while :; do
             if usb_online; then
-                [ "$offline" -gt 0 ] && echo "zen.sh：USB 電源短暫離線 $offline 秒（$(date '+%H:%M:%S')），繼續連線"
                 offline=0
             else
                 offline=$((offline + 1))
                 if [ "$offline" -ge "$UNPLUGGED_CHECKS" ]; then
-                    echo "zen.sh：拔線（$(date '+%H:%M:%S')）；$(supplies)"
                     break
                 fi
             fi
             if [ -n "$lun" ] && [ -z "$(cat "$lun" 2>/dev/null)" ]; then
-                echo "zen.sh：電腦退出了（$(date '+%H:%M:%S')）；$(supplies)"
                 break
             fi
             sleep 1
         done
         rmmod "$name"
     else
-        echo "zen.sh：載入 $module 失敗（$loaded）"
         notice=$(printf '無法連線到電腦\n載入 USB 儲存的核心模組失敗')
     fi
     [ -n "$udc" ] && rmmod arcotg_udc
@@ -248,13 +206,10 @@ share_usb() {
         dosfsck -a -w "$device" || dosfsck -a -w "$device"
     fi
     if ! mount -t "$fstype" -o "$options" "$device" /mnt/onboard; then
-        echo "zen.sh：掛不回 /mnt/onboard，重新開機"
         sync
         reboot
         exit 1
     fi
-    back_to_log
-    echo "zen.sh：已掛回 /mnt/onboard"
     [ "$loaded" = 0 ]
 }
 
@@ -262,7 +217,6 @@ notice=""
 while :; do
     rm -f "$state/.reboot" "$state/.poweroff" "$state/.usb"
     HOME="$zen_home" ZEN_NOTICE="$notice" "$home/zen"
-    echo "zen.sh：zen 結束，代碼 $?"
     sync
     [ -e "$state/.usb" ] || break
     rm -f "$state/.usb"
@@ -279,16 +233,13 @@ fi
 # 休眠太久沒人叫醒（power-off-after）：關機，螢幕停在 Zen 畫好的「已關機」
 if [ -e "$state/.poweroff" ]; then
     rm -f "$state/.poweroff"
-    echo "zen.sh：關機（$(date)）"
     sync
     poweroff
     exit 0
 fi
 
-# 把 Nickel 開回來。先把輸出改到 /dev/null：Nickel 與 hindenburg 會繼承這個 shell 的 stdout／stderr，
-# 繼續開著 /mnt/onboard 上的記錄檔的話，之後接 USB 時 Kobo 卸不下儲存空間，Mac 寫進去的檔 Kobo 這邊
-# 還是看到舊的快取（2026-12-08 實測：新裝的 zen 執行檔新舊內容混在一起，一執行就 Segmentation fault）
-exec >/dev/null 2>&1
+# 把 Nickel 開回來。輸出一開始就丟到 /dev/null：Nickel 與 hindenburg 會繼承這個 shell 的 stdout／stderr，
+# 開著 /mnt/onboard 上的檔案的話，之後接 USB 時 Kobo 卸不下儲存空間（2026-12-08 實測）
 export LD_LIBRARY_PATH=/usr/local/Kobo
 cd / || exit 1
 /usr/local/Kobo/hindenburg &

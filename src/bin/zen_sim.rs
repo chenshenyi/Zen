@@ -61,6 +61,7 @@ fn simulate() -> Result<Vec<String>, String> {
     script::run(&mut app, &script, &output)
 }
 
+#[expect(clippy::disallowed_methods, reason = "zen-sim 是 Mac 上的開發工具，結果印在終端機；不在 Kobo 上執行")]
 fn main() -> ExitCode {
     match simulate() {
         Ok(report) => {

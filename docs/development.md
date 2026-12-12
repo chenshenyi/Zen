@@ -55,11 +55,11 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 
 ## 在 Kobo 上
 
-- 程式在 `/mnt/onboard/.adds/zen/`，NickelMenu 的項目在 `/mnt/onboard/.adds/nm/zen`；設定、書與記錄檔的位置見 [formats.md](formats.md)。
+- 程式在 `/mnt/onboard/.adds/zen/`，NickelMenu 的項目在 `/mnt/onboard/.adds/nm/zen`；設定與書的位置見 [formats.md](formats.md)。
 - `zen.sh`（`packaging/kobo/`）停掉 Nickel、執行 Zen，結束後依標記檔重新開機、連線到電腦或開回 Nickel；步驟見 [hardware.md](hardware.md)「啟動、退出與休眠」「連線到電腦」。
-- 記錄檔 `/mnt/onboard/.local/state/zen/zen.log`（上一次的改名成 `zen.log.old`）每寫一行就 `fsync`（強制關機時沒寫回的檔案在 FAT 上會變成別的檔案的舊資料）。
-  每一行都是一次快閃記憶體的寫入，所以平常只寫錯誤（寫檔、驅動、sysfs 失敗、休眠一直被拒絕、讀不懂的檔案）；
-  `zen.sh` 另外寫啟動、結束與連線到電腦的每一步（每次連線一段）。
+- 不留任何記錄：Zen 不寫記錄檔、標準輸出與錯誤（`.config/clippy.toml` 的 `disallowed-methods`／`disallowed-macros` 擋 `stdout`、`stderr`、
+  附加寫入、`syslog` 與 `print!` 類巨集；只有 Mac 上的 `zen-sim` 用 `#[expect]` 印結果），`zen.sh` 的輸出一開始就丟到 `/dev/null`
+  （`data::paths` 的測試檢查腳本的重新導向只到 `/dev`、`/proc`、`/sys`）。錯誤一律略過或照原本的方式還原（例如 `settings.toml.bad`）。
 - 還沒在實機確認的行為在 [hardware.md](hardware.md) 標明「還沒在實機確認」。
 
 ## 程式結構
@@ -75,7 +75,7 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 | `app` | `App`：畫面堆疊、指令、重畫與差異更新；`Platform` 介面 |
 | `ui` | 書庫首頁、閱讀畫面（EPUB／PDF、目錄、書籤、跳轉、手寫筆）、選單與對話框、休眠畫面、共用元件與尺寸 |
 | `input` | 觸控、筆、按鍵的事件型別；從觸控組出手勢 |
-| `device` | 找輸入裝置、解碼原始事件、判斷醒來是不是使用者叫的（各平台都編譯、有測試）；`device::kobo` 只在 Linux 編譯：螢幕、輸入執行緒、前光、電池、時鐘、休眠、USB |
+| `device` | 找輸入裝置、解碼原始事件、判斷醒來是不是使用者叫的（各平台都編譯、有測試）；`device::kobo` 只在 Linux 編譯：螢幕、輸入執行緒、前光、電池、時鐘、休眠、核心開關 |
 | `sim` | 模擬器、操作腳本、合成的書庫 |
 
 ## 設計筆記
@@ -107,14 +107,15 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 **省電模式**（`power-saving`）：`Document::prepare` 直接返回，PDF 不送背景畫頁、EPUB 不排前後章（離目前超過一段的排版照樣丟掉）。
 
 **耗電**：電子紙更新與 CPU 醒來最耗電。`App` 記下醒著時做了多少事（`app/power/activity.rs`：定時醒來、輸入、重畫、各種螢幕更新的次數與面積、
-螢幕更新後的預先準備），休眠、離開時那段留在 `App::previous_activity`；只計數、不寫記錄檔。
+螢幕更新後的預先準備），休眠、離開時那段留在 `App::previous_activity`；只計數。
 在 Mac 上用操作腳本的 `idle 秒` 看閒著時執行迴圈會醒來做什麼，例如閱讀時停在一頁不動、書庫開著不動。
 2026-12-10 實機量過一次（那時每次重畫、觸控都寫記錄檔）：休眠約 0.9 小時電量沒掉，醒著約每小時 10%。
 
-**省電**：閒著時不定時醒來。主迴圈等輸入，最久等到 `App::next_wake`（畫面上有時鐘時換分鐘、該自動休眠或該寫檔的時候，取早的），醒來呼叫 `App::tick`；
-閱讀時上方列收起來就沒有時鐘（`Screen::shows_status`），停在一頁不會每分鐘醒來重畫整頁；
+**省電**：閒著時不定時醒來。主迴圈等輸入，最久等到 `App::next_wake`（該關前光、該自動休眠或該寫檔的時候，取早的），醒來呼叫 `App::tick`（不重畫）；
+狀態列的時鐘與電量不主動重畫，畫面因為別的原因重畫時才跟著換（`App::redraw` 每次讀時間與電量），書庫開著不動也不會每分鐘醒來；
 觸控執行緒只在筆抬起、等著看會不會接回的 0.1 秒內定時醒來，其他時候阻塞在 `poll`；按鍵執行緒阻塞在 `read`；
-看 USB 線的執行緒等核心的 uevent（另外 30 秒重讀一次）。手寫模式打開的第二個核心在結束手寫模式時關回去。
+不偵測 USB 線（連線只從主選單進入），沒有看線的執行緒。啟動時只留第一個核心（`power::offline_other_cores`），手寫模式才打開第二個、結束時關回去。
+編譯照 Sage 的 Cortex-A7（`.cargo/config.toml`、`packaging/build.sh` 的 `target-cpu=cortex-a7`：硬體整數除法、VFPv4），一個編譯單元、fat LTO。
 
 **寫檔延後**：閱讀進度與筆跡改了先記在記憶體（書庫馬上看得到），等停手 5 秒（`PERSIST_AFTER`）、休眠、離開 Zen
 或關掉閱讀畫面時才寫（`Screen::unsaved`／`persist`，經 `storage::write_atomically`，在 FAT 上慢）。

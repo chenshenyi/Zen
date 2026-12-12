@@ -3,9 +3,7 @@
 pub mod display;
 pub mod input;
 pub mod power;
-pub mod usb;
 
-use std::cell::Cell;
 use std::mem;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -17,7 +15,6 @@ use display::Display;
 
 use crate::app::{Platform, Refresh, Status, Woke};
 use crate::base::geometry::Rect;
-use crate::base::log::warn;
 use crate::base::numeric::signed;
 use crate::data::settings::Light;
 use crate::device::wake;
@@ -50,8 +47,6 @@ pub struct Kobo {
     handwriting: bool,
     /// 第二個核心是進入手寫模式時打開的（結束時關回去）
     opened_core: bool,
-    /// 醒來時丟掉的輸入裡留下來的接上電腦（醒來後要問要不要連線）
-    kept: Cell<Option<Input>>,
 }
 
 /// 秒數的整數部分（負的、不是數字的當成 0）
@@ -72,16 +67,9 @@ impl Kobo {
         let rotation = Arc::new(AtomicU8::new(driver_rotation(0)));
         let (sender, inputs) = mpsc::channel();
         input::spawn(&sender, &rotation, (signed(display.width), signed(display.height)));
-        usb::spawn(&sender);
-        Ok(Self {
-            display,
-            rotation,
-            light: Light::default(),
-            inputs,
-            handwriting: false,
-            opened_core: false,
-            kept: Cell::new(None),
-        })
+        // 平常只用一個核心，手寫模式才打開第二個（`set_handwriting`）
+        power::offline_other_cores();
+        Ok(Self { display, rotation, light: Light::default(), inputs, handwriting: false, opened_core: false })
     }
 
     /// 醒來後一小段時間內的輸入都丟掉，回傳其中有沒有使用者叫醒的動作；叫醒的電源鍵還按著就等它放開
@@ -91,11 +79,7 @@ impl Kobo {
         loop {
             let limit = if holding { WAKE_RELEASE } else { WAKE_QUIET };
             let Some(left) = limit.checked_sub(woke.elapsed()) else { return by_user };
-            // 直接讀通道：`next` 會先交出留下來的輸入，在這裡會一直拿到同一個
             let Some(input) = self.inputs.recv_timeout(left).ok() else { return by_user };
-            if matches!(input, Input::Usb(_)) {
-                self.kept.set(Some(input));
-            }
             by_user |= wake::by_user(&input);
             holding = wake::holds_power(&input, holding);
         }
@@ -125,7 +109,7 @@ impl Kobo {
     /// 等下一個輸入，最多 `timeout`
     #[must_use]
     pub fn next(&self, timeout: Duration) -> Option<Input> {
-        self.kept.take().or_else(|| self.inputs.recv_timeout(timeout).ok())
+        self.inputs.recv_timeout(timeout).ok()
     }
 }
 
@@ -198,7 +182,7 @@ impl Platform for Kobo {
         let fell_asleep = self.now();
         let deadline = limit.map(|limit| fell_asleep + limit);
         let mut woke = Woke::Restless;
-        for attempt in 1..=ATTEMPTS {
+        for _attempt in 1..=ATTEMPTS {
             if let Some(deadline) = deadline {
                 let left = deadline - self.now();
                 if left <= 0.0 {
@@ -207,11 +191,8 @@ impl Platform for Kobo {
                 }
                 power::set_wake_alarm(Some(whole_seconds(left)));
             }
-            if let Err(error) = power::enter_suspend() {
-                // 剛按過電源鍵時常被拒絕一次，隔一秒再試；全部被拒絕才記下
-                if attempt == ATTEMPTS {
-                    warn(&format!("休眠被拒絕：{error}"));
-                }
+            if power::enter_suspend().is_err() {
+                // 剛按過電源鍵時常被拒絕一次，隔一秒再試
                 thread::sleep(RETRY);
                 continue;
             }

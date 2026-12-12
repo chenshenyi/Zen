@@ -92,11 +92,6 @@ pub trait Screen: fmt::Debug {
         Vec::new()
     }
 
-    /// 畫出狀態列（時鐘、電量）：沒有畫出來的時候 App 不為了換分鐘醒來重畫
-    fn shows_status(&self) -> bool {
-        false
-    }
-
     /// 畫面送到螢幕之後的空檔：預先準備接下來可能要用的東西
     fn idle(&mut self, _context: &Context) {}
 
@@ -121,9 +116,4 @@ pub trait Screen: fmt::Debug {
 
     /// 把還沒寫的改動寫進檔案
     fn persist(&mut self, _context: &mut Context) {}
-
-    /// 拔掉 USB 線時自動關掉（問要不要連線到電腦的對話框）
-    fn closes_on_unplug(&self) -> bool {
-        false
-    }
 }

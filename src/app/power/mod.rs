@@ -15,11 +15,6 @@ const SECONDS_PER_HOUR: Seconds = 3600.0;
 
 #[expect(clippy::multiple_inherent_impl, reason = "沒操作時的省電放在這裡，mod.rs 才不會超過 400 行")]
 impl<P: Platform> App<P> {
-    /// 問要不要連線到電腦時不關燈也不睡
-    fn asking(&self) -> bool {
-        self.stack.last().is_some_and(|screen| screen.closes_on_unplug())
-    }
-
     /// 前光有開、還沒關掉時，沒操作幾秒後關前光；沒有這個階段時是 None
     fn dim_after(&self) -> Option<Seconds> {
         let minutes = self.context.settings.light_off_after;
@@ -33,9 +28,6 @@ impl<P: Platform> App<P> {
 
     /// 到下一個省電階段還有幾秒（沒有就是無限大）
     pub(super) fn idle_wait(&self, now: Seconds) -> Seconds {
-        if self.asking() {
-            return f64::INFINITY;
-        }
         let idle = now - self.last_input;
         [self.dim_after(), self.sleep_after()]
             .into_iter()
@@ -44,22 +36,18 @@ impl<P: Platform> App<P> {
             .fold(f64::INFINITY, f64::min)
     }
 
-    /// 沒操作夠久就關前光或休眠；休眠了回傳 true
-    pub(super) fn idle_step(&mut self) -> bool {
-        if self.asking() {
-            return false;
-        }
+    /// 沒操作夠久就關前光或休眠
+    pub(super) fn idle_step(&mut self) {
         let now = self.platform.now();
         let idle = now - self.last_input;
         if self.sleep_after().is_some_and(|after| idle >= after) {
             self.suspend();
-            return true;
+            return;
         }
         if self.dim_after().is_some_and(|after| idle >= after) {
             self.dimmed = true;
             self.platform.set_light(Light { on: false, ..self.context.settings.light });
         }
-        false
     }
 
     /// 醒著時做了多少事（從上一次休眠、離開或 `restart_activity` 起算）
