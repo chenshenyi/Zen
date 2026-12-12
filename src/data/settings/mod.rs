@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::base::storage::write_atomically;
 
 mod filter;
+#[cfg(test)]
+pub mod schema;
 pub use filter::{Filter, UNSET, shown};
 
 pub const FILE_NAME: &str = "settings.toml";

@@ -54,31 +54,26 @@ pub(super) fn configured_tabs(names: &[String]) -> Vec<Tab> {
 
 #[cfg(test)]
 mod tests {
-    use std::fmt::Write as _;
-
     use super::*;
     use crate::data::settings::TABS;
+    use crate::data::settings::schema::layout_options;
 
-    /// 分頁列可選的按鈕清單（`packaging/kobo/tabs.toml`，裝在 `.adds/zen/tabs.toml`）：
-    /// Zen Management 照這份列選項與預設，不自己寫死。改了 `TABS`、名稱或預設就要更新那個檔（測試會比對）
-    fn choices_file() -> String {
-        let quoted = |names: &[&str]| names.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ");
-        let mut entries = String::new();
-        for (name, label) in TABS.iter().filter_map(|name| tab(name).map(|(_, label, _)| (name, label))) {
-            let _infallible = write!(entries, "\n[[tab]]\nname = \"{name}\"\nlabel = \"{label}\"\n");
-        }
-        format!(
-            "# 閱讀時下方分頁列可放的按鈕，由 Zen 的 src/ui/reader/tabs.rs 產生（測試會比對）。\n\
-             # Zen Management 照這份列選項：name 寫進 settings.toml 的 tabs，label 是畫面上的文字。\n\
-             version = 1\nmax = {MAX_TABS}\ndefault = [{}]\n{entries}",
-            quoted(&DEFAULT_TABS)
-        )
-    }
-
+    /// Zen Management 的設定頁照 `packaging/kobo/settings-layout.toml` 列分頁列的按鈕：文字要跟這裡的一樣
     #[test]
-    fn the_shipped_choices_file_matches_the_tabs() {
-        let shipped = include_str!("../../../packaging/kobo/tabs.toml");
-        assert_eq!(shipped, choices_file(), "packaging/kobo/tabs.toml 要照 choices_file() 更新");
-        assert!(TABS.iter().all(|name| tab(name).is_some()), "每個 TABS 都要有按鈕");
+    fn the_shipped_layout_labels_match_the_tabs() {
+        let layout: toml::Table = include_str!("../../../packaging/kobo/settings-layout.toml").parse().unwrap();
+        let items =
+            layout["section"].as_array().unwrap().iter().flat_map(|section| section["item"].as_array().unwrap());
+        let tabs = items.into_iter().find(|item| item["key"].as_str() == Some("tabs")).unwrap();
+        let labels: Vec<(&str, &str)> = tabs["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|option| (option["value"].as_str().unwrap(), option["label"].as_str().unwrap()))
+            .collect();
+        let expected: Vec<(&str, &str)> =
+            TABS.iter().map(|name| (*name, tab(name).map(|(_, label, _)| label).unwrap())).collect();
+        assert_eq!(labels, expected, "settings-layout.toml 的 tabs 要照 tab() 的文字");
+        assert_eq!(layout_options("tabs").len(), TABS.len());
     }
 }

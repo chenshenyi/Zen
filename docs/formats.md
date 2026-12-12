@@ -12,8 +12,8 @@
 | 狀態 `$XDG_STATE_HOME/zen/` | `/mnt/onboard/.local/state/zen/` | `zen.log`、`zen.log.old`、`.reboot`、`.poweroff`、`.usb` |
 
 程式本身在 `/mnt/onboard/.adds/zen/`（NickelMenu 的慣例，內容見 [development.md](development.md)）。
-其中 `tabs.toml` 是分頁列可選的按鈕（`version`、`max`、`default`，每個 `[[tab]]` 有 `name` 與 `label`），
-Zen Management 照它列 `tabs` 的選項與預設，不自己寫死；內容由 `src/ui/reader/tabs.rs` 決定，測試比對。
+其中 `settings-schema.toml`、`settings-layout.toml` 是 Zen Management 改設定時照的兩份檔（見下面「設定的 schema 與 layout」），
+讓 Zen 加設定時只要型別是 Zen Management 認得的，就不必等它更新。
 舊版放在 `.adds/zen/` 的 `settings.toml`、`progress/`、`ink/` 第一次啟動時搬到上面的位置（新位置已經有的不覆蓋），
 舊的 `library.json`（當時只是找書的快取）刪掉。
 
@@ -111,6 +111,48 @@ Zen 存檔時整份重新產生（註解與不認得的鍵不會留下）。
 | `[filter]` `"欄位" = ["值", …]` | 空 | 只列出符合的書：同一個欄位列的值符合任一個就算（OR），列出的每個欄位都要符合（AND）；數字照 Zen 顯示的寫法比對。空字串 `""` 是「未設定」：這個欄位沒有值的書（例如 `"系列" = ["", "長篇"]` 是沒有系列或系列是「長篇」）；篩選畫面在每個欄位的選項最前面列「（未設定）」附本數，沒有書缺值時不列。沒有欄位時不篩選。舊版的 `field = "欄位"`、`value = "值"` 也讀得懂（存回時改成新格式） |
 
 舊版的 `sort = "recent"`（字串）也讀得懂：`title`、`author` 變成依「書名」「作者」欄位排序。
+
+### 設定的 schema 與 layout
+
+跟程式一起裝在 `.adds/zen/`。Zen 自己不讀，是給 Zen Management 的：它照 schema 檢查與寫值、照 layout 排設定頁，不自己寫死鍵與選項。
+兩份的 `version` 只在既有寫法的意思改變時才升；加鍵、加欄位不升，Zen Management 略過不認得的欄位。
+
+`settings-schema.toml`：由 `src/data/settings/schema.rs` 的 `KEYS` 與 `Settings::default()` 產生，測試比對。
+
+```toml
+version = 1
+managed = ["filter"]      # Zen 自己管的表格：Zen Management 不列、不改，也不算不認得
+
+[[key]]
+name = "font-size"        # 以「.」分隔表格，例如 light.brightness
+type = "float"            # float、integer（min、max）、bool、choice（choices）、text、list（choices、max-items）
+min = 16.0
+max = 160.0
+default = 44.0            # Zen 沒寫這個鍵時用的值
+```
+
+`list` 是依序挑幾個、不重複，存成陣列（例如 `tabs`）。Zen Management 遇到不認得的 `type` 只列出原始值、可以移除，不能改。
+
+`settings-layout.toml`：手寫，測試檢查每個鍵都在 schema、控制項合乎型別、選項的值在範圍內，且跟 Zen 畫面上的選項（`FONT_SIZES` 等、分頁列的文字）一致。
+
+```toml
+version = 1
+
+[[section]]
+title = "閱讀排版"
+caption = "只影響 EPUB。"
+
+[[section.item]]
+key = "font-size"
+label = "字級"
+help = "內文的字有多大"   # 可省略
+control = "select"
+options = [{ value = 32.0, label = "32 px" }, { value = 44.0, label = "44 px" }]
+```
+
+`control`：`switch`（bool）、`select`（float、integer、choice；`options`）、`stepper`（float、integer；`step`、`unit`）、
+`field`（text；書庫的自訂欄位）、`text`（text）、`order`（list；`options` 是每個值的文字）。
+schema 有、layout 沒列的鍵，或 layout 的 `control` 不認得時，Zen Management 照型別挑預設的控制項，放在「其他」。
 
 ## progress/&lt;識別碼&gt;.json
 
