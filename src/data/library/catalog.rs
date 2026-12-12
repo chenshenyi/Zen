@@ -5,12 +5,9 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-
-use crate::base::log::warn;
 
 pub const FILE_NAME: &str = "library.json";
 /// 這版 Zen 讀得懂的最新格式
@@ -100,28 +97,14 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    /// 讀書目；沒有檔案是空的書目，讀不懂（格式錯、版本比這版新）時警告並當作空的
+    /// 讀書目；沒有檔案、讀不到或讀不懂（格式錯、版本比這版新）時當作空的（只用檔名列書）
     #[must_use]
     pub fn load(data: &Path) -> Self {
         let path = data.join(FILE_NAME);
-        let bytes = match fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Self::default(),
-            Err(error) => {
-                warn(&format!("讀不到 {}：{error}", path.display()));
-                return Self::default();
-            }
-        };
+        let Ok(bytes) = fs::read(&path) else { return Self::default() };
         match serde_json::from_slice::<Raw>(&bytes) {
-            Ok(raw) if raw.version > VERSION => {
-                warn(&format!("{} 是較新的格式（第 {} 版），請更新 Zen", path.display(), raw.version));
-                Self::default()
-            }
-            Ok(raw) => raw.into_current(),
-            Err(error) => {
-                warn(&format!("{} 格式錯誤：{error}", path.display()));
-                Self::default()
-            }
+            Ok(raw) if raw.version <= VERSION => raw.into_current(),
+            Ok(_) | Err(_) => Self::default(),
         }
     }
 

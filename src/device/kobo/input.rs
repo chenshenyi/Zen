@@ -1,6 +1,6 @@
 //! 讀輸入裝置：每個裝置一條執行緒，解碼後送進同一個通道。觸控那條每 0.1 秒醒一次，
 //! 把沒接回的筆「抬起」送出。裝置依回報的功能找（`discovery`），見 `docs/hardware.md`「找輸入裝置」。
-//! 選到的裝置、面板範圍與開頭幾筆觸控事件寫進記錄檔。
+//! 找不到或讀不到的裝置略過。
 
 use std::fs::{self, File};
 use std::io::Read;
@@ -13,7 +13,6 @@ use std::sync::mpsc::Sender;
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::base::log::warn;
 use crate::device::discovery::{self, Device};
 use crate::device::events::{
     ABS_MT_POSITION_X, ABS_MT_POSITION_Y, EVENT_SIZE, RawEvent, Touches, Transform, buttons_flipped, key, parse, scale,
@@ -38,12 +37,12 @@ type Opened = File;
 
 fn first_existing(paths: &[&str]) -> Option<Opened> {
     let path = paths.iter().find(|path| Path::new(path).exists())?;
-    File::open(path).map_err(|error| warn(&format!("開不了 {path}：{error}"))).ok()
+    File::open(path).ok()
 }
 
 fn open(device: &Device) -> Option<Opened> {
     let path = device.path();
-    File::open(&path).map_err(|error| warn(&format!("開不了 {path}：{error}"))).ok()
+    File::open(&path).ok()
 }
 
 /// 觸控面板與按鍵裝置；先依 `/proc/bus/input/devices` 回報的功能找，找不到才用固定路徑
@@ -117,10 +116,7 @@ pub fn spawn(sender: &Sender<Input>, rotation: &Arc<AtomicU8>, portrait: (i32, i
                 // 沒有等著定案的筆時一直等（-1），不定時醒來：閒著時這條執行緒不耗電
                 let wait = if touches.waiting() { WAKE_MILLISECONDS } else { -1 };
                 if wait_readable(&file, wait) {
-                    let Some(event) = read_event(&mut file) else {
-                        warn("觸控面板讀不到資料，停止讀取");
-                        break;
-                    };
+                    let Some(event) = read_event(&mut file) else { break };
                     touches.feed(event, transform(rotation.load(Ordering::Relaxed), portrait, scale), &mut output);
                 } else {
                     touches.flush(now(), &mut output);
@@ -132,8 +128,6 @@ pub fn spawn(sender: &Sender<Input>, rotation: &Arc<AtomicU8>, portrait: (i32, i
                 }
             }
         });
-    } else {
-        warn("找不到觸控面板");
     }
     for mut file in keys {
         let (sender, rotation) = (sender.clone(), Arc::clone(rotation));

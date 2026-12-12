@@ -120,14 +120,6 @@ fn a_hovering_pen_does_not_ink_until_it_presses() {
 }
 
 #[test]
-fn any_nonzero_usb_online_value_means_plugged_in() {
-    assert!(usb_online("1"));
-    assert!(usb_online("2\n"), "Sage 接 Mac");
-    assert!(!usb_online("0"));
-    assert!(!usb_online(""), "讀不到");
-}
-
-#[test]
 fn page_buttons_follow_the_rotation() {
     // 驅動的旋轉值：直式 1、倒過來 3、兩個橫式 0 與 2
     assert!(!buttons_flipped(1), "直式：上面那顆往前翻");
@@ -143,12 +135,4 @@ fn keys_map_to_buttons_and_repeats_are_ignored() {
     assert!(matches!(press(116, 0), Some(Input::Button { button: Button::Power, pressed: false, .. })));
     assert_eq!(press(194, 2), None);
     assert!(matches!(key(event(EV_KEY, 194, 1, 0.0), true), Some(Input::Button { button: Button::Backward, .. })));
-}
-
-#[test]
-fn only_power_supply_uevents_count() {
-    let power = b"change@/devices/platform/charger/power_supply/usb\0ACTION=change\0SUBSYSTEM=power_supply\0POWER_SUPPLY_ONLINE=2\0";
-    assert!(is_power_event(power));
-    let other = b"add@/devices/virtual/block/loop0\0ACTION=add\0SUBSYSTEM=block\0";
-    assert!(!is_power_event(other));
 }

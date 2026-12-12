@@ -42,8 +42,6 @@ pub const TAP_INTERVAL: Seconds = 0.25;
 
 /// 手寫筆最後一次碰到螢幕後這麼久（秒）內的觸控丟掉：寫字時手掌壓在螢幕上不會翻頁、叫出選單
 pub const PALM_GUARD: Seconds = 0.6;
-/// 換分鐘後多等多久才醒來（秒），確保醒來時時鐘已經換了
-const MINUTE_MARGIN: Seconds = 0.5;
 /// 翻頁、寫字之後停手多久才寫檔（秒）
 const PERSIST_AFTER: Seconds = 5.0;
 /// 兩次醒來至少隔多久（秒）
@@ -51,9 +49,6 @@ const MIN_WAKE: Seconds = 1.0;
 
 /// 直接畫在畫布上的整頁（休眠畫面）
 pub type Painter = fn(&mut Canvas, &Context);
-
-/// 接上電腦時疊上的詢問（`Screen::closes_on_unplug` 是 true）
-pub type Prompt = fn() -> Box<dyn Screen>;
 
 #[derive(Debug)]
 pub struct App<P: Platform> {
@@ -79,8 +74,6 @@ pub struct App<P: Platform> {
     deferred: Option<(Rect, Refresh)>,
     /// 這個時間以前的觸控丟掉（手寫筆剛用過）
     palm_until: Seconds,
-    /// 接上電腦時問要不要連線；沒有就不問
-    usb_prompt: Option<Prompt>,
     /// 上一次有輸入的時間（自動休眠從這裡算）
     last_input: Seconds,
     /// 沒操作太久、前光暫時關掉了（設定裡還是開的）
@@ -121,7 +114,6 @@ impl<P: Platform> App<P> {
             batching: false,
             deferred: None,
             palm_until: Seconds::NEG_INFINITY,
-            usb_prompt: None,
             last_input: Seconds::NEG_INFINITY,
             dimmed: false,
             asleep_since: None,
@@ -138,13 +130,6 @@ impl<P: Platform> App<P> {
     #[must_use]
     pub const fn with_sleep_screen(mut self, painter: Painter) -> Self {
         self.sleep_screen = Some(painter);
-        self
-    }
-
-    /// 接上電腦時疊上 `prompt` 問要不要連線
-    #[must_use]
-    pub const fn with_usb_prompt(mut self, prompt: Prompt) -> Self {
-        self.usb_prompt = Some(prompt);
         self
     }
 
@@ -215,10 +200,6 @@ impl<P: Platform> App<P> {
                 }
                 return;
             }
-            Input::Usb(connected) => {
-                self.usb(connected);
-                return;
-            }
             Input::Touch { .. } | Input::Button { .. } | Input::Orientation(_) => {}
         }
         let time = input.time();
@@ -261,19 +242,6 @@ impl<P: Platform> App<P> {
         }
     }
 
-    /// 接上電腦：結束手寫模式，問要不要連線（`usb_prompt`）；拔掉：關掉還開著的詢問
-    fn usb(&mut self, connected: bool) {
-        let asking = self.stack.last().is_some_and(|screen| screen.closes_on_unplug());
-        if connected && !asking {
-            if let Some(prompt) = self.usb_prompt {
-                self.set_handwriting(false);
-                self.run(vec![Command::Push(prompt())]);
-            }
-        } else if !connected && asking {
-            self.run(vec![Command::Pop]);
-        }
-    }
-
     /// 打開一個畫面（例如啟動時的訊息框）
     pub fn show(&mut self, screen: Box<dyn Screen>) {
         self.run(vec![Command::Push(screen)]);
@@ -298,14 +266,11 @@ impl<P: Platform> App<P> {
         self.redraw(Refresh::Partial);
     }
 
-    /// 沒有輸入時下一次要醒來的時間（秒）：畫面上有時鐘時換分鐘的時候（狀態列的時鐘只到分）、該自動休眠的時候，
-    /// 或有還沒寫的改動時停手幾秒後，取最早的。
-    /// 中間沒有別的事要做，不用定時醒來
+    /// 沒有輸入時下一次要醒來的時間（秒）：該關前光或休眠的時候，或有還沒寫的改動時停手幾秒後，取最早的。
+    /// 時鐘與電量不主動重畫（畫面因為別的原因更新時才跟著換），中間沒有別的事要做，不用定時醒來
     #[must_use]
     pub fn next_wake(&self) -> f64 {
         let now = self.platform.now();
-        // 過了整分再多等一點，醒來時時鐘一定已經換了；畫面上沒有時鐘時不用醒來
-        let minute = if self.shows_status() { 60.0 - now.rem_euclid(60.0) + MINUTE_MARGIN } else { f64::INFINITY };
         let idle = self.idle_wait(now);
         // 有還沒寫的改動（翻頁、寫字）時，停手 `PERSIST_AFTER` 秒就醒來寫檔：連續翻頁、寫字時不寫
         let persist = if self.stack.iter().any(|screen| screen.unsaved()) {
@@ -313,33 +278,21 @@ impl<P: Platform> App<P> {
         } else {
             f64::INFINITY
         };
-        minute.min(idle).min(persist).max(MIN_WAKE)
+        idle.min(persist).max(MIN_WAKE)
     }
 
     /// 主迴圈等輸入最多等多久（`next_wake`）；沒有要醒來的事（無限大）時是 `Duration::MAX`，一直等到有輸入。
-    /// 例如閱讀時（沒有時鐘）問要不要連線到電腦（不自動休眠）
+    /// 例如不自動休眠、也沒有還沒寫的改動時
     #[must_use]
     pub fn next_wait(&self) -> Duration {
         Duration::try_from_secs_f64(self.next_wake()).unwrap_or(Duration::MAX)
     }
 
-    /// 定時呼叫：先寫進還沒寫的改動；沒操作超過設定的時間就關前光、再久就休眠（問要不要連線到電腦時都不做）；
-    /// 時鐘或電量變了就重畫狀態列
+    /// 定時呼叫：先寫進還沒寫的改動；沒操作超過設定的時間就關前光、再久就休眠。不重畫（時鐘、電量等下一次更新）
     pub fn tick(&mut self) {
         self.activity.ticks += 1;
         self.persist();
-        if self.idle_step() {
-            return;
-        }
-        if self.shows_status() && self.platform.status() != self.context.status {
-            self.redraw(Refresh::Partial);
-        }
-    }
-
-    /// 看得到的畫面（最上層的整頁畫面與疊在上面的）有沒有畫出狀態列
-    fn shows_status(&self) -> bool {
-        let first = self.stack.iter().rposition(|screen| !screen.is_overlay()).unwrap_or(0);
-        self.stack.iter().skip(first).any(|screen| screen.shows_status())
+        self.idle_step();
     }
 
     fn run(&mut self, commands: Vec<Command>) {

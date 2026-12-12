@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 
 # panic 訊息裡的原始碼路徑換成 ~ 與 .，執行檔才不帶這台電腦的路徑與使用者名稱。
 # RUSTFLAGS 會取代 .cargo/config.toml 的 rustflags，所以 target-cpu 要再寫一次（重新編譯跟 lint 的快取分開）
-RUSTFLAGS="-C target-cpu=cortex-a8 --remap-path-prefix=$HOME=~ --remap-path-prefix=$PWD=." \
+RUSTFLAGS="-C target-cpu=cortex-a7 --remap-path-prefix=$HOME=~ --remap-path-prefix=$PWD=." \
     cargo build --release --locked --target "$ZEN_TARGET" --bin zen
 
 dist=target/zen-dist

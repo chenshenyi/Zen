@@ -1,10 +1,9 @@
 //! 裝置上的執行檔：由 `zen.sh` 在停掉 Kobo 原本的系統後啟動。字型在執行檔旁邊（`/mnt/onboard/.adds/zen/`），
 //! 設定與書庫照 XDG 放在 `/mnt/onboard/.config/zen/` 等處（`data::paths`）；舊版放在執行檔旁邊的資料第一次啟動時搬過去。
-//! 結束時若要重新開機，在記錄檔的資料夾留下 `.reboot` 給啟動腳本（要關機時留下 `.poweroff`）；要連線到電腦時留下 `.usb`，
+//! 結束時若要重新開機，在狀態資料夾留下 `.reboot` 給啟動腳本（要關機時留下 `.poweroff`）；要連線到電腦時留下 `.usb`，
 //! 並把螢幕換成「已連線到電腦」（啟動腳本分享完儲存空間再開 Zen）。啟動腳本有話要說時（例如連線失敗）
 //! 放在環境變數 `ZEN_NOTICE`（標題與說明以換行分開），一開始就顯示。
 
-use std::io::{self, Write};
 use std::process::ExitCode;
 
 #[cfg(target_os = "linux")]
@@ -18,7 +17,7 @@ fn run() -> Result<(), String> {
     use zen::render::text::Font;
     use zen::ui::home::Home;
     use zen::ui::overlays::notice::Notice;
-    use zen::ui::overlays::usb::{self, UsbPrompt};
+    use zen::ui::overlays::usb;
     use zen::ui::sleep;
 
     let executable = env::current_exe().map_err(|error| format!("找不到執行檔的位置：{error}"))?;
@@ -30,9 +29,7 @@ fn run() -> Result<(), String> {
     let state = paths.state.clone();
     let platform = Kobo::open()?;
     let context = Context::load(paths, font, platform.unix_time());
-    let mut app = App::new(platform, context, Box::new(Home::default()))
-        .with_sleep_screen(sleep::draw)
-        .with_usb_prompt(UsbPrompt::boxed);
+    let mut app = App::new(platform, context, Box::new(Home::default())).with_sleep_screen(sleep::draw);
     if let Some(notice) = env::var("ZEN_NOTICE").ok().filter(|notice| !notice.trim().is_empty()) {
         let (title, detail) = notice.split_once('\n').unwrap_or((&notice, ""));
         app.show(Box::new(Notice::new(title, detail)));
@@ -71,12 +68,7 @@ fn run() -> Result<(), String> {
     Err("zen 只能在 Kobo 上執行；在 Mac 上請用 zen-sim".to_owned())
 }
 
+/// 失敗時只回傳結束碼，不印原因（Zen 不留記錄）
 fn main() -> ExitCode {
-    match run() {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            let _ignored: io::Result<()> = writeln!(io::stderr().lock(), "zen：{error}");
-            ExitCode::FAILURE
-        }
-    }
+    if run().is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }

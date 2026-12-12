@@ -9,7 +9,7 @@
 | 設定 `$XDG_CONFIG_HOME/zen/` | `/mnt/onboard/.config/zen/` | `settings.toml` |
 | 資料 `$XDG_DATA_HOME/zen/` | `/mnt/onboard/.local/share/zen/` | `books/`（書檔）、`library.json`（書目）、`progress/`、`ink/`、`screensaver/` |
 | 快取 `$XDG_CACHE_HOME/zen/` | `/mnt/onboard/.cache/zen/` | `scan.json`（找書的快取，可以整個刪掉） |
-| 狀態 `$XDG_STATE_HOME/zen/` | `/mnt/onboard/.local/state/zen/` | `zen.log`、`zen.log.old`、`.reboot`、`.poweroff`、`.usb` |
+| 狀態 `$XDG_STATE_HOME/zen/` | `/mnt/onboard/.local/state/zen/` | `.reboot`、`.poweroff`、`.usb` |
 
 程式本身在 `/mnt/onboard/.adds/zen/`（NickelMenu 的慣例，內容見 [development.md](development.md)）。
 其中 `settings-schema.toml`、`settings-layout.toml` 是 Zen Management 改設定時照的兩份檔（見下面「設定的 schema 與 layout」），
@@ -18,7 +18,7 @@
 舊的 `library.json`（當時只是找書的快取）刪掉。
 
 Zen 寫的設定、進度、筆跡與 `scan.json` 都經 `base::storage::write_atomically`：先寫同一個資料夾的 `<檔名>.part`、fsync，
-再 rename 取代（`.reboot`、`.poweroff`、`.usb` 是空檔，直接建立）。讀不懂的檔案當作沒有（用預設值）並在記錄檔警告，不讓程式停下來。
+再 rename 取代（`.reboot`、`.poweroff`、`.usb` 是空檔，直接建立）。讀不懂的檔案當作沒有（用預設值），不讓程式停下來。Zen 不留任何記錄（沒有記錄檔、不寫標準輸出／錯誤，lint 擋），舊版的 `zen.log`、`zen.log.old` 由 `zen.sh` 刪掉。
 
 | 檔案 | 誰寫 | 內容 |
 |---|---|---|
@@ -29,7 +29,6 @@ Zen 寫的設定、進度、筆跡與 `scan.json` 都經 `base::storage::write_a
 | `progress/<識別碼>.json` | Zen | 每本書的閱讀進度、書籤與跳轉標記 |
 | `ink/<識別碼>.json` | Zen | 每本 PDF 的筆跡 |
 | `scan.json` | Zen | 書檔的路徑、大小、修改時間與識別碼，沒變的檔不重算識別碼 |
-| `zen.log` | `zen.sh` | 這次執行的記錄；上一次的改名成 `zen.log.old` |
 | `.reboot` | Zen | Zen 結束時要重新開機才會有；`zen.sh` 看到後刪掉並重新開機 |
 | `.poweroff` | Zen | Zen 休眠太久沒人叫醒、要關機才會有；`zen.sh` 看到後刪掉並關機 |
 | `.usb` | Zen | Zen 結束時要連線到電腦才會有；`zen.sh` 看到後刪掉、分享儲存空間，再開 Zen |
@@ -57,7 +56,7 @@ Zen 寫的設定、進度、筆跡與 `scan.json` 都經 `base::storage::write_a
 }
 ```
 
-- `version`：格式版本，目前是 2；第 1 版也讀得懂（下面的對照）。比 Zen 認得的新（> 2）、或整份格式錯誤時，Zen 當作沒有書目（只用檔名列書）並在記錄檔警告。
+- `version`：格式版本，目前是 2；第 1 版也讀得懂（下面的對照）。比 Zen 認得的新（> 2）、或整份格式錯誤時，Zen 當作沒有書目（只用檔名列書）。
 - `fields`：欄位依這個順序顯示。沒有內建欄位，書名、作者、書櫃都是使用者自己定義的欄位。
   - `name`：欄位名稱，不重複。
   - `type`：`text`（單一文字，預設）、`number`（單一數字，排序照大小，值寫成 JSON 數字）、`tag`（標籤：可以有好幾個文字值）。

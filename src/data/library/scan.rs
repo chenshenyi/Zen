@@ -8,7 +8,6 @@ use std::time::UNIX_EPOCH;
 use serde::{Deserialize, Serialize};
 
 use super::{Kind, identity};
-use crate::base::log::warn;
 use crate::base::storage::write_atomically;
 
 const CACHE_FILE: &str = "scan.json";
@@ -70,18 +69,14 @@ pub fn scan(root: &Path, cache: &Path) -> Vec<Found> {
             });
             file.id = match cached {
                 Some(old) => old.id.clone(),
-                None => identity::of_file(&root.join(&file.path), file.size)
-                    .map_err(|error| warn(&format!("讀不了 {}：{error}", file.path)))
-                    .ok()?,
+                None => identity::of_file(&root.join(&file.path), file.size).ok()?,
             };
             Some(file)
         })
         .collect();
     if found != previous {
         let written = serde_json::to_vec(&found).map_err(|error| error.to_string());
-        if let Err(error) = written.and_then(|bytes| write_atomically(&cache_file, &bytes)) {
-            warn(&format!("存不了找書的快取：{error}"));
-        }
+        let _ignored: Result<(), String> = written.and_then(|bytes| write_atomically(&cache_file, &bytes));
     }
     found
 }

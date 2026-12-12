@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 
 use crate::app::Context;
 use crate::base::geometry::Rect;
-use crate::base::log::warn;
 use crate::base::numeric::{quotient, signed};
 use crate::render::graphics::Canvas;
 use crate::render::image;
@@ -37,11 +36,7 @@ fn picture(context: &Context) -> Option<Canvas> {
     let files = pictures(&context.paths.screensaver());
     let count = u64::try_from(files.len()).ok().filter(|count| *count > 0)?;
     let path = files.get(usize::try_from(context.now % count).ok()?)?;
-    let decoded = fs::read(path).ok().and_then(|bytes| image::decode(&bytes));
-    if decoded.is_none() {
-        warn(&format!("螢幕保護圖讀不了：{}", path.display()));
-    }
-    decoded
+    fs::read(path).ok().and_then(|bytes| image::decode(&bytes))
 }
 
 /// 等比例放進 `screen` 的最大矩形，置中

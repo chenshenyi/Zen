@@ -57,6 +57,8 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
   **一直只送 DU 會讓驅動卡死、被看門狗重開機**；夾著其他種類的更新同樣危險。所以每次抬筆都照「關手寫模式、送灰階（GL16）更新、再打開」（Nickel 也這樣做）。
 - 至少兩個核心在線上比較順（Nickel 的筆記本用三個）；第二個核心關著時寫 `/sys/devices/system/cpu/cpu1/online`，
   結束手寫模式時（是 Zen 打開的才）寫 `0` 關回去，閒著時少一個核心耗電。
+- 核心：Sage 是 Allwinner B300（4 個 Cortex-A7，1.8 GHz）。Zen 啟動時把 `cpu1` 以後在線上的核心都關掉（寫 `0` 到 `cpuN/online`），
+  平常只用一個核心；回到 Nickel 後由 Nickel 自己開關核心（社群說 Nickel 大多時候也只開一個）。
 - Zen 的做法（`device::kobo`）：進入手寫模式時打開，結束、休眠、離開時關掉；手寫模式中灰階更新不等完成，免得卡住下一筆。
 
 ## 找輸入裝置
@@ -129,7 +131,7 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
 - 寫 `mem` 可能被核心拒絕（剛好有喚醒事件），隔 1 秒再試。Kobo 也會沒有按鍵就醒來：醒來後 1.5 秒內
   沒有按下任何鍵、碰螢幕或打開皮套，就當成不是使用者叫醒的，再睡回去；連續 10 次就留在畫面上。
   叫醒用的電源鍵還按著時等它放開（最多 5 秒），放開不會又讓它睡回去。
-  2026-12-10 記錄檔：剛按電源鍵後第一次寫 `mem` 幾乎都被拒絕（`Operation not permitted`），隔 1 秒再試就睡著；只有全部被拒絕才寫記錄檔。
+  2026-12-10 記錄檔：剛按電源鍵後第一次寫 `mem` 幾乎都被拒絕（`Operation not permitted`），隔 1 秒再試就睡著。
 - 定時叫醒：寫「+秒數」到 `/sys/class/rtc/rtc0/wakealarm` 設定 RTC 鬧鐘（已經設了時要先寫 `0` 取消，核心才收新的），
   響了會把機器從休眠叫醒（**還沒在實機確認 Sage 的 RTC 能叫醒**；叫不醒時要等下一次自己醒來才會發現過了時限）。
   Zen 用它做 `power-off-after`：睡到時限沒人叫醒就留下 `.poweroff`、畫「已關機」，`zen.sh` 執行 `poweroff`。
@@ -140,21 +142,19 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
 ## 連線到電腦
 
 Zen 執行時 Nickel 已經停掉，沒有人把儲存空間交給電腦，Zen 自己做。以下的模組、參數與 ID 來自 Kobo 社群公開的 USB 大量儲存說明，
-**還沒在實機確認**；`zen.sh` 把每一步寫進記錄檔。
+**還沒在實機確認**。
 
-- 偵測：`/sys/class/power_supply/` 底下 `type` 是 `USB` 的資料夾（Sage 上有 `ac`、`battery`、`usb` 三個），`online` 不是 `0` 時接著電腦
-  （2026-12-09 記錄檔：Sage 接 Mac 時 `usb` 與 `ac` 的 `online` 都是 `2`；原本只認 `1`，連線兩三秒就被當成拔線而斷開）。
-  Zen 不輪詢：開一個 netlink（`NETLINK_KOBJECT_UEVENT`，群組 1）socket 等核心的 uevent，`SUBSYSTEM=power_supply` 的才重讀
-  （另外 30 秒重讀一次，萬一驅動沒送 uevent；開不了 netlink 時退回每秒讀一次；2026-12-10 記錄檔：Sage 開得了 netlink，接上電腦時有收到），
-  變了才問；一開始的狀態不算（電腦退出、Zen 重新開起來時線還接著）。接上電腦也會叫醒休眠中的 Zen。
-- 使用者按「連線」後 Zen 把螢幕換成「已連線到電腦」（電子紙停在這一頁）、留下 `~/.local/state/zen/.usb`、結束，其餘由 `zen.sh` 做：
-  1. 開著 `/mnt/onboard` 上任何檔案都卸載不了，所以腳本從 `/tmp` 的複本執行、工作目錄是 `/`，連線時輸出先寫到 `/tmp/zen-usb.log`。
+- 線有沒有接著：`/sys/class/power_supply/` 底下 `type` 是 `USB` 的資料夾（Sage 上有 `ac`、`battery`、`usb` 三個），`online` 不是 `0` 時接著電腦
+  （2026-12-09 實測：Sage 接 Mac 時 `usb` 與 `ac` 的 `online` 都是 `2`；原本只認 `1`，連線兩三秒就被當成拔線而斷開）。
+  Zen 不偵測線（不開看線的執行緒，閒著時不必醒來），只有 `zen.sh` 在連線期間每秒看一次有沒有拔線。
+- 使用者從書庫主選單選「連線到電腦」後 Zen 把螢幕換成「已連線到電腦」（電子紙停在這一頁）、留下 `~/.local/state/zen/.usb`、結束，其餘由 `zen.sh` 做：
+  1. 開著 `/mnt/onboard` 上任何檔案都卸載不了，所以腳本從 `/tmp` 的複本執行、工作目錄是 `/`，輸出一律丟到 `/dev/null`。
      複製由 NickelMenu 的選單項目做，執行的 shell 從沒開過 `/mnt/onboard` 上的腳本。腳本自己複製再 `exec /bin/sh` 行不通：
      Kobo 的 busybox 執行 `/bin/sh` 不換行程（行程名稱還是 `zen.sh`），讀原本腳本的描述元（10，被 shell 搬到 11）一直開著、關不掉
      （2026-12-09、12-10 記錄檔：`/proc/<pid>/fd/10 → …/zen.sh` 擋住卸載，畫面顯示「正被使用：zen.sh」）。
      舊的選單項目直接執行 `.adds/zen/zen.sh` 時仍會這樣失敗；不改用延遲卸載，因為檔案系統還被參照時，掛回來會沿用舊的快取、看不到電腦寫的內容。
   2. 從 `/proc/mounts` 讀 `/mnt/onboard` 的裝置、檔案系統與掛載選項（不寫死分割區）；從 `.kobo/version` 讀序號（第 1 欄）與韌體版本（第 3 欄）。
-  3. `sync`、寫 `3` 到 `/proc/sys/vm/drop_caches`、`umount /mnt/onboard`。失敗時看有沒有行程開著上面的檔案（`fd`、`cwd`，以及 `maps` 裡可寫的共享對應 `rw-s`）；只讀或私有的 mmap（執行檔、函式庫）不會寫回，不算，只記進記錄檔：
+  3. `sync`、寫 `3` 到 `/proc/sys/vm/drop_caches`、`umount /mnt/onboard`。失敗時看有沒有行程開著上面的檔案（`fd`、`cwd`，以及 `maps` 裡可寫的共享對應 `rw-s`）；只讀或私有的 mmap（執行檔、函式庫）不會寫回，不算：
      沒有就改用 `umount -l`（延遲卸載）；有就列出那些行程、隔 1 秒再試，最多 10 次，還是不行才不連線，
      重新開 Zen 顯示原因與那些行程的名稱（不讓它跟電腦同時寫同一個檔案系統）。
      只試一次時「Kobo 的儲存空間正被使用」是機率性的：剛接上線時可能有短暫的行程（例如 udev 的規則）開著上面的檔案。
@@ -164,4 +164,4 @@ Zen 執行時 Nickel 已經停掉，沒有人把儲存空間交給電腦，Zen �
      0x2237 是 Kobo 的 USB 廠商 ID，0x4231 是 Sage 的產品 ID。
   5. 等到拔線（`online` 連續 3 秒是 `0`：充電狀態切換時可能短暫變 `0`）或電腦退出（gadget 的 `lun*/file` 變成空的）；`rmmod` 模組。
      連線、斷線與短暫離線都記下時間與各電源的 `type`／`online`／`status`。
-  6. `dosfsck -a -w <裝置>`（失敗再跑一次），用原本的選項掛回 `/mnt/onboard`；掛不回來就重新開機。輸出接回記錄檔，再開 Zen。
+  6. `dosfsck -a -w <裝置>`（失敗再跑一次），用原本的選項掛回 `/mnt/onboard`；掛不回來就重新開機。再開 Zen。

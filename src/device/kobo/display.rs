@@ -11,7 +11,6 @@ use libc::{MAP_FAILED, MAP_SHARED, PROT_READ, PROT_WRITE, c_ulong};
 
 use crate::app::Refresh;
 use crate::base::geometry::Rect;
-use crate::base::log::warn;
 use crate::base::numeric::index;
 use crate::render::graphics::Canvas;
 
@@ -235,9 +234,7 @@ impl Display {
     /// 開關驅動的手寫模式；參數跟其他 disp 命令一樣是 7 個 ulong，第一個是開關
     pub fn set_handwriting(&self, on: bool) {
         let mut arguments: [c_ulong; 7] = [c_ulong::from(on), 0, 0, 0, 0, 0, 0];
-        if let Err(error) = control(&self.disp, DISP_EINK_SET_NTX_HANDWRITE_ONOFF, &mut arguments) {
-            warn(&error);
-        }
+        let _ignored: Result<(), String> = control(&self.disp, DISP_EINK_SET_NTX_HANDWRITE_ONOFF, &mut arguments);
     }
 
     /// 把畫布的 `rect` 送到螢幕；`rotation` 是驅動的旋轉值（直式 1）。`wait` 時等灰階更新畫完才返回
@@ -255,9 +252,7 @@ impl Display {
                 into.copy_from_slice(from);
             }
         }
-        if let Err(error) = self.update(canvas, rect, refresh, rotation, wait) {
-            warn(&error);
-        }
+        let _ignored: Result<(), String> = self.update(canvas, rect, refresh, rotation, wait);
     }
 
     fn update(&self, canvas: &Canvas, rect: Rect, refresh: Refresh, rotation: u8, wait: bool) -> Result<(), String> {

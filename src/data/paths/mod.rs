@@ -3,10 +3,8 @@
 //! 格式與位置見 `docs/formats.md`。
 
 use std::ffi::OsString;
-use std::fs;
 use std::path::{Path, PathBuf};
-
-use crate::base::log::warn;
+use std::{fs, io};
 
 const APPLICATION: &str = "zen";
 /// 沒有 `HOME` 時的家目錄（Kobo 的使用者儲存空間）
@@ -23,7 +21,7 @@ pub struct Paths {
     pub books: PathBuf,
     /// 可以整個刪掉、重建的東西（找書的快取）
     pub cache: PathBuf,
-    /// 記錄檔與執行時的標記
+    /// 執行時的標記（`.reboot`、`.poweroff`、`.usb`）
     pub state: PathBuf,
 }
 
@@ -65,12 +63,10 @@ impl Paths {
         }
     }
 
-    /// 建好所有資料夾；建不了的只警告
+    /// 建好所有資料夾；建不了的略過
     pub fn create(&self) {
         for folder in [&self.config, &self.data, &self.books, &self.cache, &self.state] {
-            if let Err(error) = fs::create_dir_all(folder) {
-                warn(&format!("建不了 {}：{error}", folder.display()));
-            }
+            let _ignored: io::Result<()> = fs::create_dir_all(folder);
         }
     }
 
@@ -88,10 +84,8 @@ impl Paths {
             }
         }
         let index = old.join("library.json");
-        if index.exists()
-            && let Err(error) = fs::remove_file(&index)
-        {
-            warn(&format!("刪不了舊的書單 {}：{error}", index.display()));
+        if index.exists() {
+            let _ignored: io::Result<()> = fs::remove_file(&index);
         }
     }
 }
@@ -100,15 +94,11 @@ impl Paths {
 fn move_into(from: &Path, to: &Path) {
     if !to.exists() {
         if let Some(parent) = to.parent()
-            && let Err(error) = fs::create_dir_all(parent)
+            && fs::create_dir_all(parent).is_err()
         {
-            warn(&format!("建不了 {}：{error}", parent.display()));
             return;
         }
-        match fs::rename(from, to) {
-            Ok(()) => warn(&format!("搬到新位置：{} → {}", from.display(), to.display())),
-            Err(error) => warn(&format!("搬不了 {}：{error}", from.display())),
-        }
+        let _ignored: io::Result<()> = fs::rename(from, to);
         return;
     }
     if !(from.is_dir() && to.is_dir()) {
@@ -117,10 +107,8 @@ fn move_into(from: &Path, to: &Path) {
     let Ok(entries) = fs::read_dir(from) else { return };
     for entry in entries.flatten() {
         let target = to.join(entry.file_name());
-        if !target.exists()
-            && let Err(error) = fs::rename(entry.path(), &target)
-        {
-            warn(&format!("搬不了 {}：{error}", entry.path().display()));
+        if !target.exists() {
+            let _ignored: io::Result<()> = fs::rename(entry.path(), &target);
         }
     }
     let _ignored = fs::remove_dir(from);
@@ -168,5 +156,25 @@ mod tests {
         assert_eq!(fs::read_to_string(paths.data.join("progress/b.json")).unwrap(), "舊的 b");
         assert!(old.join("progress/a.json").exists(), "沒搬的留在原處");
         assert!(!old.join("library.json").exists());
+    }
+
+    /// 啟動腳本不留記錄：重新導向只能到 /dev（含 /dev/null）、/proc、/sys，也不用 tee、logger 或 .log 檔。
+    /// 舊版留下的記錄檔只刪不寫（`rm -f …zen.log`）
+    #[test]
+    fn the_launch_script_keeps_no_log() {
+        let script = include_str!("../../../packaging/kobo/zen.sh");
+        for (number, line) in script.lines().enumerate().map(|(index, line)| (index + 1, line.trim())) {
+            if line.starts_with('#') {
+                continue;
+            }
+            assert!(!line.contains("tee ") && !line.contains("logger"), "第 {number} 行：{line}");
+            assert!(!line.contains(".log") || line.starts_with("rm -f"), "第 {number} 行寫記錄檔：{line}");
+            for (position, _) in line.match_indices('>') {
+                let rest = line.get(position + 1..).unwrap_or_default().trim_start_matches(['>', ' ']);
+                let allowed = ["&", "/dev/", "/proc/", "/sys/"].iter().any(|prefix| rest.starts_with(prefix));
+                assert!(allowed, "第 {number} 行把輸出寫到檔案：{line}");
+            }
+        }
+        assert!(script.contains("exec >/dev/null 2>&1"), "一開始就把輸出丟掉");
     }
 }

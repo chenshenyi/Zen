@@ -257,19 +257,6 @@ fn emit_pen(
     }
 }
 
-/// uevent 的內容是以 0 分隔的「動作@路徑」與 `鍵=值`；電源（`SUBSYSTEM=power_supply`）的才算
-#[must_use]
-pub fn is_power_event(message: &[u8]) -> bool {
-    message.split(|byte| *byte == 0).any(|part| part == b"SUBSYSTEM=power_supply")
-}
-
-/// USB 電源的 `online`：0 是沒接；Sage 接電腦時是 2（2026-12-09 記錄檔），不能只認 1
-#[must_use]
-pub fn usb_online(value: &str) -> bool {
-    let value = value.trim();
-    !value.is_empty() && value != "0"
-}
-
 /// 兩顆翻頁鍵要不要對調：`rotation` 是驅動的旋轉值。直式時兩顆鍵在右側、上面那顆（193）往前翻；
 /// 轉向後用觸控同一套座標轉換算出兩顆鍵在畫面上的位置，左邊或上面那顆往前翻、右邊或下面那顆往後翻。
 /// 兩顆鍵沿著面板的 X 軸排（面板 X 對到直式的高，見 `docs/hardware.md`）

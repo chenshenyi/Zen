@@ -6,3 +6,19 @@ allow-indexing-slicing-in-tests = true
 allow-print-in-tests = true
 too-many-lines-threshold = 60
 cognitive-complexity-threshold = 15
+# Zen 不留任何記錄（不寫記錄檔、不寫標準輸出／錯誤、不寫系統記錄）：省電、不在 FAT 上多寫檔。
+# 只有 Mac 上的開發工具 zen-sim 印結果，在那裡用 #[expect] 放行；packaging/kobo/zen.sh 由 src/data/paths 的測試檢查
+disallowed-methods = [
+    { path = "std::io::stdout", reason = "Zen 不留記錄；錯誤直接略過或顯示在畫面上" },
+    { path = "std::io::stderr", reason = "Zen 不留記錄；錯誤直接略過或顯示在畫面上" },
+    { path = "std::fs::OpenOptions::append", reason = "Zen 不留記錄；資料檔一律經 storage::write_atomically 整份寫" },
+    { path = "libc::syslog", reason = "Zen 不留記錄" },
+    { path = "libc::openlog", reason = "Zen 不留記錄" },
+]
+disallowed-macros = [
+    { path = "std::print", reason = "Zen 不留記錄" },
+    { path = "std::println", reason = "Zen 不留記錄" },
+    { path = "std::eprint", reason = "Zen 不留記錄" },
+    { path = "std::eprintln", reason = "Zen 不留記錄" },
+    { path = "std::dbg", reason = "Zen 不留記錄" },
+]

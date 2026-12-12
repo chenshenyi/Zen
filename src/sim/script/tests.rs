@@ -1,7 +1,6 @@
 //! 操作腳本與模擬器跑出來的行為。
 
 use std::fs;
-use std::time::Duration;
 
 use super::*;
 use crate::app::{Context, Outcome, Platform};
@@ -10,7 +9,6 @@ use crate::data::settings::{Settings, SortBy};
 use crate::document::pdf;
 use crate::render::text::Font;
 use crate::ui::home::Home;
-use crate::ui::overlays::usb::UsbPrompt;
 
 fn app(root: &Path) -> App<Simulator> {
     let font = Font::load(Path::new("assets/fonts/Iansui-Regular.ttf")).unwrap();
@@ -28,14 +26,14 @@ fn menus_change_settings_and_only_changed_pixels_are_sent() {
         fs::write(library.join(format!("{title}.epub")), title).unwrap();
     }
     let mut app = app(temporary.path());
-    let script = "shot first\ntap 1236 66\ntap 1000 372\nshot sorted\nwait 60\nshot clock\n";
+    let script = "shot first\ntap 1236 66\ntap 1000 372\nshot sorted\nwait 60\nshot clock\ntap 1236 66\nshot menu\n";
     let report = run(&mut app, script, temporary.path()).unwrap();
     assert!(report[0].contains("全畫面閃 1 次"), "{report:?}");
     assert_eq!(app.context().settings.sort.by, SortBy::Added, "選單第三項（方向之後）是加入時間");
     let saved = Settings::load(&Paths::under(temporary.path()).config).unwrap();
     assert_eq!(saved.sort.by, SortBy::Added, "設定有存檔");
-    assert!(report[2].starts_with("clock: 更新 1 次"), "{report:?}");
-    assert!(!report[2].contains("1440×"), "時鐘變了只送那一小塊：{report:?}");
+    assert!(report[2].starts_with("clock: 更新 0 次"), "時鐘不主動重畫：{report:?}");
+    assert!(report[3].contains("更新 1 次"), "畫面因為別的原因更新時時鐘才跟著換：{report:?}");
     assert!(temporary.path().join("sorted.png").exists());
 }
 
@@ -218,8 +216,8 @@ fn idle_follows_the_run_loop_and_reports_what_it_did() {
     let mut app = app(temporary.path());
     let report = run(&mut app, "idle 300\n", temporary.path()).unwrap();
     let line = report.first().unwrap();
-    assert!(line.contains("定時醒來 4 次"), "每分鐘醒來換時鐘（9:42～9:45）：{line}");
-    assert!(line.contains("送螢幕 4 次"), "每次換分鐘都送一次狀態列：{line}");
+    assert!(line.contains("定時醒來 0 次"), "書庫開著不動也不為時鐘醒來：{line}");
+    assert!(line.contains("送螢幕 0 次"), "{line}");
     let asleep = run(&mut app, "idle 1200\n", temporary.path()).unwrap();
     let asleep = asleep.first().unwrap();
     assert!(asleep.contains("之後睡到結束"), "十分鐘沒操作就休眠：{asleep}");
@@ -239,21 +237,7 @@ fn reading_a_page_does_not_wake_for_the_clock() {
     assert!(reading.contains("定時醒來 0 次"), "停在一頁不用醒來：{reading}");
     assert!(reading.contains("重畫 0 次"), "{reading}");
     let chrome = &report[1];
-    assert!(chrome.contains("定時醒來 5 次"), "叫出上方列（有時鐘）就每分鐘換：{chrome}");
-}
-
-#[test]
-fn asking_about_usb_while_reading_waits_for_input_without_a_deadline() {
-    let temporary = tempfile::tempdir().unwrap();
-    let library = Paths::under(temporary.path()).books;
-    fs::create_dir_all(&library).unwrap();
-    fs::write(library.join("講義.pdf"), pdf::sample(2)).unwrap();
-    let mut app = app(temporary.path()).with_usb_prompt(UsbPrompt::boxed);
-    run(&mut app, "tap 700 200\n", temporary.path()).unwrap();
-    app.input(Input::Usb(true));
-    // 沒有時鐘、問的時候不休眠：沒有要醒來的事（2026-12-10 實機在這裡 panic：無限大的秒數轉不成 Duration）
-    assert!(app.next_wake().is_infinite());
-    assert_eq!(app.next_wait(), Duration::MAX);
+    assert!(chrome.contains("定時醒來 0 次"), "叫出上方列（有時鐘）也不為換分鐘醒來：{chrome}");
 }
 
 #[test]
