@@ -1,4 +1,5 @@
 //! 沒操作時分階段省電：先關前光（`light-off-after`），再休眠（`sleep-after`），睡太久沒人叫醒就關機（`power-off-after`）。
+//! 開了 `standby-after` 時，停手幾秒後在這些階段之間待機（記憶體、螢幕、前光照舊，一有輸入或到下一個階段就醒來）。
 //! 關前光只動燈，不改設定；一有輸入或醒來就照設定開回來。醒著時做了多少事在 `activity`（模擬器量耗電用）。
 
 pub mod activity;
@@ -36,7 +37,16 @@ impl<P: Platform> App<P> {
             .fold(f64::INFINITY, f64::min)
     }
 
-    /// 沒操作夠久就關前光或休眠
+    /// 到該待機還有幾秒；沒開待機、手寫中（驅動在手寫模式）或核心拒絕過時是無限大
+    pub(super) fn standby_wait(&self, now: Seconds) -> Seconds {
+        let seconds = self.context.settings.standby_after;
+        if seconds == 0 || self.context.handwriting || self.standby_refused {
+            return f64::INFINITY;
+        }
+        self.last_input + f64::from(seconds) - now
+    }
+
+    /// 沒操作夠久就關前光或休眠；兩者之間該待機就待機，睡到下一個階段（沒有就一直睡到有輸入）
     pub(super) fn idle_step(&mut self) {
         let now = self.platform.now();
         let idle = now - self.last_input;
@@ -47,6 +57,12 @@ impl<P: Platform> App<P> {
         if self.dim_after().is_some_and(|after| idle >= after) {
             self.dimmed = true;
             self.platform.set_light(Light { on: false, ..self.context.settings.light });
+        }
+        if self.standby_wait(now) <= 0.0 {
+            self.persist();
+            let wake_in = Some(self.idle_wait(now)).filter(|seconds| seconds.is_finite());
+            self.activity.standbys += 1;
+            self.standby_refused = !self.platform.standby(wake_in);
         }
     }
 

@@ -42,6 +42,9 @@ pub trait Platform {
     fn now(&self) -> Seconds;
     /// 休眠，喚醒後才返回；`limit` 秒（真實時間）還沒人叫醒就醒來、回傳 `Woke::Timeout`
     fn suspend(&mut self, limit: Option<Seconds>) -> Woke;
+    /// 待機（`standby-after`）：記憶體、螢幕、前光都留著，有輸入或 `wake_in` 秒（真實時間）後醒來才返回。
+    /// 回傳有沒有睡到：核心拒絕時是 false
+    fn standby(&mut self, wake_in: Option<Seconds>) -> bool;
     /// 手寫模式：螢幕驅動改用手寫的快速更新（只對黑白快速模式有效）
     fn set_handwriting(&mut self, _on: bool) {}
 }

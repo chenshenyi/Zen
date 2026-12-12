@@ -89,3 +89,30 @@ fn the_front_light_goes_off_before_sleeping_and_comes_back_on_input() {
     assert_eq!(app.platform().suspended, 1, "十分鐘沒操作照樣休眠");
     assert!(app.platform().light.on, "醒來照設定開燈");
 }
+
+#[test]
+fn it_stands_by_between_page_turns_until_the_next_stage_or_input() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let mut app = started(root, 10);
+    app.context.settings.light_off_after = 3;
+    app.context.settings.standby_after = 5;
+    let lines = run(&mut app, "idle 4\nidle 200\ntap 700 1000\nidle 10\nidle 700\n", root).unwrap();
+    assert!(lines[0].contains("待機 0 次"), "還沒停手五秒：{}", lines[0]);
+    assert!(lines[1].contains("定時醒來 2 次") && lines[1].contains("待機 2 次"), "待機到關前光、再待機：{}", lines[1]);
+    assert!(lines[2].contains("待機 1 次"), "有輸入後重新算：{}", lines[2]);
+    assert!(lines[3].contains("休眠"), "照樣休眠：{}", lines[3]);
+    assert_eq!(app.platform().suspended, 1);
+}
+
+#[test]
+fn it_does_not_stand_by_when_off_or_after_a_refusal() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let mut app = started(root, 10);
+    run(&mut app, "wait 60\n", root).unwrap();
+    assert_eq!(app.activity().standbys, 0, "0 是不待機");
+    app.context.settings.standby_after = 5;
+    app.standby_refused = true;
+    assert!(app.next_wake() > 500.0, "核心拒絕過就不再為待機醒來");
+}

@@ -24,6 +24,8 @@ pub struct Activity {
     pub pixels: u64,
     /// 螢幕更新後讓畫面預先準備（`Screen::idle`：PDF 背景畫頁、EPUB 排下一章）
     pub prepares: u32,
+    /// 停手後待機（`standby-after`）
+    pub standbys: u32,
 }
 
 impl Activity {
@@ -51,8 +53,16 @@ impl Activity {
         let ten_thousands = self.pixels.div_euclid(10_000);
         format!(
             "活動（{why}）：醒著 {seconds:.0} 秒；定時醒來 {} 次；輸入 {} 批（{} 個）；重畫 {} 次；\
-             送螢幕 {screens} 次（快速 {}、一般 {}、全刷 {}；共 {ten_thousands} 萬像素）；預先準備 {} 次",
-            self.ticks, self.batches, self.inputs, self.redraws, self.fast, self.partial, self.full, self.prepares
+             送螢幕 {screens} 次（快速 {}、一般 {}、全刷 {}；共 {ten_thousands} 萬像素）；預先準備 {} 次；待機 {} 次",
+            self.ticks,
+            self.batches,
+            self.inputs,
+            self.redraws,
+            self.fast,
+            self.partial,
+            self.full,
+            self.prepares,
+            self.standbys
         )
     }
 }

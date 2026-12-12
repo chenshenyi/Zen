@@ -135,6 +135,8 @@ pub struct Settings {
     pub power_off_after: u32,
     /// 多久沒操作先關前光（分鐘，0 不關）；有輸入就開回來。比 `sleep_after` 長就等於不關
     pub light_off_after: u32,
+    /// 停手幾秒後待機（秒，0 不待機）：翻頁之間 CPU 睡著，一有輸入就醒來
+    pub standby_after: u32,
     /// 閱讀時下方分頁列的按鈕，由左到右（`TABS` 裡的名稱；不認得的略過，沒有認得的就用預設）
     pub tabs: Vec<String>,
 }
@@ -157,6 +159,7 @@ impl Default for Settings {
             power_off_after: 24,
             power_saving: false,
             light_off_after: 0,
+            standby_after: 0,
             tabs: DEFAULT_TABS.iter().map(|tab| (*tab).to_owned()).collect(),
         }
     }

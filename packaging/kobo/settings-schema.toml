@@ -84,6 +84,13 @@ max = 1440
 default = 0
 
 [[key]]
+name = "standby-after"
+type = "integer"
+min = 0
+max = 60
+default = 0
+
+[[key]]
 name = "tabs"
 type = "list"
 choices = ["contents", "bookmarks", "display", "light", "rotate", "flip", "jumps"]

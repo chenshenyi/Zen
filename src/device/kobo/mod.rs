@@ -172,6 +172,19 @@ impl Platform for Kobo {
         SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |duration| duration.as_secs_f64())
     }
 
+    /// 待機：寫「standby」到 `/sys/power/state`，觸控、按鍵、筆或 RTC 鬧鐘叫醒（docs/hardware.md「待機」）。
+    /// 螢幕更新在 `present` 裡等畫完了才回來，前光不動
+    fn standby(&mut self, wake_in: Option<Seconds>) -> bool {
+        if let Some(seconds) = wake_in {
+            power::set_wake_alarm(Some(whole_seconds(seconds)));
+        }
+        let entered = power::enter_standby().is_ok();
+        if wake_in.is_some() {
+            power::set_wake_alarm(None);
+        }
+        entered
+    }
+
     /// 睡的時間用真實時間（`now`）算：`Instant` 是 `CLOCK_MONOTONIC`，休眠時不走。
     /// 有時限時用 RTC 的鬧鐘叫醒（`power::set_wake_alarm`），醒來發現過了時限就回傳 `Woke::Timeout`
     fn suspend(&mut self, limit: Option<Seconds>) -> Woke {

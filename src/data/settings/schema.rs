@@ -42,7 +42,7 @@ const SORT_BY: [&str; 4] = ["recent", "added", "file", "field"];
 const MANAGED: [&str; 1] = ["filter"];
 
 /// 認得的鍵（以「.」分隔表格），Zen Management 依這個順序列出
-const KEYS: [(&str, Kind); 19] = [
+const KEYS: [(&str, Kind); 20] = [
     ("font-size", Kind::Float { min: 16.0, max: 160.0 }),
     ("line-height", Kind::Float { min: 1.0, max: 3.0 }),
     ("paragraph-spacing", Kind::Float { min: 0.0, max: 3.0 }),
@@ -55,6 +55,7 @@ const KEYS: [(&str, Kind); 19] = [
     ("power-off-after", Kind::Integer { min: 0, max: 720 }),
     ("power-saving", Kind::Bool),
     ("light-off-after", Kind::Integer { min: 0, max: 1440 }),
+    ("standby-after", Kind::Integer { min: 0, max: 60 }),
     ("tabs", Kind::List { choices: &TABS, max_items: MAX_TABS }),
     ("light.on", Kind::Bool),
     ("light.brightness", Kind::Integer { min: 0, max: 100 }),

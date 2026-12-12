@@ -93,6 +93,14 @@ pub fn enter_suspend() -> io::Result<()> {
     fs::write(STATE, "mem")
 }
 
+/// 待機，醒來後才返回：記憶體與周邊照舊供電，不用寫回儲存空間，也不用告訴螢幕驅動
+///
+/// # Errors
+/// 核心拒絕（不支援或剛好有喚醒事件）
+pub fn enter_standby() -> io::Result<()> {
+    fs::write(STATE, "standby")
+}
+
 /// 設定 `seconds` 秒後把機器從休眠叫醒（先取消舊的：已經設了鬧鐘時核心不收新的）；`None` 只取消
 pub fn set_wake_alarm(seconds: Option<u64>) {
     write(WAKE_ALARM, "0");

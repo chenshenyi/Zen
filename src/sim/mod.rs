@@ -34,6 +34,8 @@ pub struct Simulator {
     pub sleeps_for: Seconds,
     /// 螢幕驅動的手寫模式開著
     pub handwriting: bool,
+    /// 剛待機、這麼多秒後醒來（無限大是等到有輸入）；腳本的 `wait` 照它把時間往前推
+    pub standing_by: Option<Seconds>,
 }
 
 impl Default for Simulator {
@@ -48,6 +50,7 @@ impl Default for Simulator {
             asleep: None,
             sleeps_for: 0.0,
             handwriting: false,
+            standing_by: None,
         }
     }
 }
@@ -113,5 +116,10 @@ impl Platform for Simulator {
         }
         self.elapsed += self.sleeps_for;
         Woke::User
+    }
+
+    fn standby(&mut self, wake_in: Option<Seconds>) -> bool {
+        self.standing_by = Some(wake_in.unwrap_or(f64::INFINITY));
+        true
     }
 }

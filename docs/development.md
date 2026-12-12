@@ -102,7 +102,7 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 一批筆跡合併成一次螢幕更新（`App::inputs`），面板每秒回報上百筆時更新不會排隊、互相碰撞。
 抬筆時那一筆的範圍用灰階重畫一次（`Inked::Finished`），補回快速模式畫不出的灰階；寫到一半整頁重畫時也畫出正在寫的那一筆。
 
-**自動休眠**：每次輸入記下時間（`App::last_input`），超過 `light-off-after` 分鐘沒輸入先關前光（`App::dimmed`，不改設定，下一個輸入或醒來時開回來，`app/power/`），超過 `sleep-after` 分鐘就休眠；問要不要連線到電腦時不睡，醒來後重新算。休眠時把時限（`power-off-after` 減掉已經睡的）交給 `Platform::suspend`，回傳 `Woke::Timeout` 就以 `Outcome::PowerOff` 結束；`App::asleep_since` 在使用者叫醒或有輸入時才清掉，一直自己醒來（`Woke::Restless`）、醒著又睡回去都接著算。
+**自動休眠**：每次輸入記下時間（`App::last_input`），超過 `light-off-after` 分鐘沒輸入先關前光（`App::dimmed`，不改設定，下一個輸入或醒來時開回來，`app/power/`），超過 `sleep-after` 分鐘就休眠，醒來後重新算。開了 `standby-after` 時，停手幾秒後在這些階段之間待機（`App::standby_wait`、`Platform::standby`）：先寫進還沒寫的改動，把到下一個階段的秒數交給 `Platform::standby`，醒來沒有輸入就再待機；核心拒絕時到下一個輸入前不再試（`App::standby_refused`），手寫中不待機。模擬器的待機只記下要睡多久（`Simulator::standing_by`），`idle` 照它把時間往前推，活動記錄多一項「待機 N 次」。休眠時把時限（`power-off-after` 減掉已經睡的）交給 `Platform::suspend`，回傳 `Woke::Timeout` 就以 `Outcome::PowerOff` 結束；`App::asleep_since` 在使用者叫醒或有輸入時才清掉，一直自己醒來（`Woke::Restless`）、醒著又睡回去都接著算。
 
 **省電模式**（`power-saving`）：`Document::prepare` 直接返回，PDF 不送背景畫頁、EPUB 不排前後章（離目前超過一段的排版照樣丟掉）。
 

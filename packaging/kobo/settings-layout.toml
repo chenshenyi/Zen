@@ -220,6 +220,19 @@ label = "省電模式"
 help = "閱讀時不預先準備下一頁、下一章，翻頁可能慢一點；Zen 主選單也能切換"
 control = "switch"
 
+[[section.item]]
+key = "standby-after"
+label = "翻頁間待機"
+help = "停手幾秒後讓處理器睡著，一碰就醒；畫面與前光不變。還在試驗，醒來慢或沒反應就關掉"
+control = "select"
+options = [
+    { value = 0, label = "不待機" },
+    { value = 3, label = "3 秒" },
+    { value = 5, label = "5 秒" },
+    { value = 10, label = "10 秒" },
+    { value = 30, label = "30 秒" },
+]
+
 [[section]]
 title = "分頁列"
 

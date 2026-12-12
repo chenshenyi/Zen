@@ -48,6 +48,7 @@ Zen 從 [NickelMenu](https://pgaskin.net/NickelMenu/) 啟動。一般用 [Zen Ma
   直接把 EPUB、PDF 複製進 `books/` 也可以，沒有書目的書用檔名顯示。
 - 螢幕保護圖放在 `.local/share/zen/screensaver/`（PNG、JPEG），平常用 Zen Management 的「螢幕保護」頁加入與移除；每次休眠挑一張。
 - 沒操作 10 分鐘自動休眠；也可以設定沒操作幾分鐘先關前光（預設不關，一碰就開回來）。兩個都在 Zen Management 的「設定」頁改，0 是不做。
+  「設定」頁的「翻頁間待機」可以讓停手幾秒後處理器睡著、一碰就醒（預設關，還在試驗）。
   主選單的「省電模式」打勾後，閱讀時不預先準備下一頁（PDF 不在背景畫、EPUB 不先排下一章），翻到才做，翻頁會慢一點。
   休眠後 24 小時沒人叫醒就自動關機（螢幕停在「已關機」，按住電源鍵開機回到 Kobo），時數是 `settings.toml` 的 `power-off-after`，0 不關機；筆的粗細等其他設定在 `.config/zen/settings.toml`（格式見 [docs/formats.md](docs/formats.md)）。
 - Zen 不留任何記錄檔（省電、少寫快閃記憶體）；舊版留下的 `.local/state/zen/zen.log` 啟動時刪掉。
@@ -57,6 +58,7 @@ Zen 從 [NickelMenu](https://pgaskin.net/NickelMenu/) 啟動。一般用 [Zen Ma
 - 只支援 Kobo Sage。需要 NickelMenu；底下按鈕的名字與圖示用的是 NickelMenu 的實驗性設定，NickelMenu 改版後可能變回原本的樣子（功能不受影響）。
 - 點「Zen」按鈕會先跳出只有一項的選單，要再點一次（NickelMenu 的按鈕一律先開選單）。
 - 在 Zen 裡連線到電腦還沒在實機確認；失敗時 Zen 會顯示原因，可以先離開 Zen 再用 Kobo 原本的方式連線。
+- 「翻頁間待機」還沒在實機確認：如果翻頁沒反應或要碰兩次，請在「設定」頁關掉。
 - 狀態列的時鐘與電量不會自己更新，畫面因為翻頁、開選單等原因重畫時才跟著換（省電；閱讀時看到的是上一次重畫的時間）。
 - 時鐘用系統時區，還沒確認是否等於 Kobo 裡設定的時區；轉向後翻頁鍵的方向是照觸控的座標轉換推算的，還沒在實機確認。
 - EPUB 只支援常見的 XHTML 與少量樣式（標題、段落、圖片、分隔線）；不支援 DRM 的書。

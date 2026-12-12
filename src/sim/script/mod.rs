@@ -149,6 +149,11 @@ fn idle(app: &mut App<Simulator>, seconds: f64) -> String {
         }
         advance(app, wake);
         app.tick();
+        // 待機時一直睡到該醒來（沒有輸入）
+        if let Some(left) = app.platform_mut().standing_by.take() {
+            let until = (app.platform().elapsed + left).min(end);
+            app.platform_mut().elapsed = until;
+        }
     }
     let line = if app.platform().suspended == slept {
         app.activity().report(end, &format!("idle {seconds}"))

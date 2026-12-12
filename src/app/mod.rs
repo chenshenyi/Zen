@@ -80,6 +80,8 @@ pub struct App<P: Platform> {
     dimmed: bool,
     /// 從什麼時候開始睡、一直沒有使用者叫醒（沒人叫醒的醒來、醒著又睡回去都接著算）；到 `power-off-after` 就關機
     asleep_since: Option<Seconds>,
+    /// 核心拒絕待機：到下一個輸入前不再試
+    standby_refused: bool,
     /// 醒著時做了多少事（模擬器量耗電用）；上一段（休眠或離開前）
     activity: Activity,
     previous_activity: Activity,
@@ -117,6 +119,7 @@ impl<P: Platform> App<P> {
             last_input: Seconds::NEG_INFINITY,
             dimmed: false,
             asleep_since: None,
+            standby_refused: false,
             activity: Activity::default(),
             previous_activity: Activity::default(),
         };
@@ -173,6 +176,7 @@ impl<P: Platform> App<P> {
     pub fn input(&mut self, input: Input) {
         self.last_input = self.platform.now();
         self.asleep_since = None;
+        self.standby_refused = false;
         self.activity.inputs += 1;
         self.brighten();
         match input {
@@ -278,7 +282,7 @@ impl<P: Platform> App<P> {
         } else {
             f64::INFINITY
         };
-        idle.min(persist).max(MIN_WAKE)
+        idle.min(persist).min(self.standby_wait(now)).max(MIN_WAKE)
     }
 
     /// 主迴圈等輸入最多等多久（`next_wake`）；沒有要醒來的事（無限大）時是 `Duration::MAX`，一直等到有輸入。
@@ -288,7 +292,7 @@ impl<P: Platform> App<P> {
         Duration::try_from_secs_f64(self.next_wake()).unwrap_or(Duration::MAX)
     }
 
-    /// 定時呼叫：先寫進還沒寫的改動；沒操作超過設定的時間就關前光、再久就休眠。不重畫（時鐘、電量等下一次更新）
+    /// 定時呼叫：先寫進還沒寫的改動；沒操作超過設定的時間就關前光、再久就休眠，其間可以待機。不重畫（時鐘、電量等下一次更新）
     pub fn tick(&mut self) {
         self.activity.ticks += 1;
         self.persist();

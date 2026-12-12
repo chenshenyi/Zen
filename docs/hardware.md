@@ -135,6 +135,11 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
 - 定時叫醒：寫「+秒數」到 `/sys/class/rtc/rtc0/wakealarm` 設定 RTC 鬧鐘（已經設了時要先寫 `0` 取消，核心才收新的），
   響了會把機器從休眠叫醒（**還沒在實機確認 Sage 的 RTC 能叫醒**；叫不醒時要等下一次自己醒來才會發現過了時限）。
   Zen 用它做 `power-off-after`：睡到時限沒人叫醒就留下 `.poweroff`、畫「已關機」，`zen.sh` 執行 `poweroff`。
+- 待機（`standby-after`）：寫 `standby` 到 `/sys/power/state`，醒來後才返回。跟休眠不同，記憶體與周邊照舊供電，
+  不用 `sync`、不碰 `/sys/power/state-extended`、不關前光；到下一個省電階段用上面的 RTC 鬧鐘叫醒。螢幕更新要先畫完（`present` 會等）。
+  參考 KOReader：Sage 的 `/sys/power/state` 列出 `freeze standby mem`；KOReader PR #8815 在 Sage 上用停手約 5 秒後待機，
+  估計閱讀續航從約 10 小時到約 2.5 天；有些 Kobo 寫 `standby` 會回 `Operation not permitted`，所以 Zen 被拒絕時到下一個輸入前不再試。
+  **還沒在實機確認**：觸控、筆、翻頁鍵能不能把 Sage 從待機叫醒、叫醒的那個輸入會不會漏掉。
 - 量睡了多久要用真實時間（`CLOCK_REALTIME`）：`CLOCK_MONOTONIC`（Rust 的 `Instant`）在休眠時不走。
 - 離開：電源鍵按住 3 秒以上再放開（不靠觸控）。整台沒反應時按住電源鍵約 20 秒會強制關機，開機後回到 Nickel。
 - 時區：時鐘用 `/etc/localtime`（尚未在實機確認是否等於 Nickel 裡設定的時區）。
