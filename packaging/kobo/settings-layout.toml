@@ -1,0 +1,239 @@
+# Zen Management 的設定頁怎麼排：區塊、每個設定的文字與控制項。手寫；src/data/settings/schema.rs 的測試檢查
+# 每個鍵都在 settings-schema.toml、選項的值合乎型別與範圍、跟 Zen「顯示調整」的選項一樣。格式見 docs/formats.md。
+# control：switch 開關、select 選單（options）、stepper 加減鈕（step、unit）、field 書庫的自訂欄位、
+#          order 依序挑幾個（list 型別；options 是每個值的文字）、text 文字
+version = 1
+
+[[section]]
+title = "閱讀排版"
+caption = "只影響 EPUB。在 Zen 閱讀時「顯示調整」改的也是這幾個。"
+
+[[section.item]]
+key = "font-size"
+label = "字級"
+help = "內文的字有多大"
+control = "select"
+options = [
+    { value = 32.0, label = "32 px" },
+    { value = 36.0, label = "36 px" },
+    { value = 40.0, label = "40 px" },
+    { value = 44.0, label = "44 px" },
+    { value = 50.0, label = "50 px" },
+    { value = 56.0, label = "56 px" },
+    { value = 64.0, label = "64 px" },
+]
+
+[[section.item]]
+key = "line-height"
+label = "行高"
+help = "自動換行時，行與行的距離（字級的倍數）"
+control = "select"
+options = [
+    { value = 1.2, label = "1.2 倍" },
+    { value = 1.4, label = "1.4 倍" },
+    { value = 1.6, label = "1.6 倍" },
+    { value = 1.8, label = "1.8 倍" },
+    { value = 2.0, label = "2 倍" },
+    { value = 2.4, label = "2.4 倍" },
+]
+
+[[section.item]]
+key = "paragraph-spacing"
+label = "段距"
+help = "換行符（段落）之後另外空的距離，跟行高分開"
+control = "select"
+options = [
+    { value = 0.0, label = "無" },
+    { value = 0.25, label = "¼ 字" },
+    { value = 0.5, label = "½ 字" },
+    { value = 0.75, label = "¾ 字" },
+    { value = 1.0, label = "1 字" },
+    { value = 1.5, label = "1.5 字" },
+]
+
+[[section.item]]
+key = "vertical"
+label = "直排"
+help = "EPUB 由上往下、由右往左排，點左邊、往右滑是下一頁"
+control = "switch"
+
+[[section.item]]
+key = "margin"
+label = "留白"
+help = "頁面四周空多少"
+control = "select"
+options = [
+    { value = 40, label = "40 px" },
+    { value = 60, label = "60 px" },
+    { value = 80, label = "80 px" },
+    { value = 100, label = "100 px" },
+    { value = 130, label = "130 px" },
+    { value = 160, label = "160 px" },
+]
+
+[[section]]
+title = "螢幕"
+caption = "PDF 與 EPUB 都適用。"
+
+[[section.item]]
+key = "rotation"
+label = "螢幕方向"
+help = "閱讀時也能用「旋轉」「翻轉」改"
+control = "select"
+options = [
+    { value = 0, label = "直式" },
+    { value = 1, label = "橫式（順時針轉 90°）" },
+    { value = 2, label = "直式，上下顛倒" },
+    { value = 3, label = "橫式（逆時針轉 90°）" },
+]
+
+[[section.item]]
+key = "full-refresh-every"
+label = "全畫面重刷"
+help = "翻幾頁閃一次黑白，清掉殘影"
+control = "select"
+options = [
+    { value = 0, label = "不自動重刷" },
+    { value = 4, label = "每 4 頁" },
+    { value = 8, label = "每 8 頁" },
+    { value = 12, label = "每 12 頁" },
+    { value = 20, label = "每 20 頁" },
+]
+
+[[section]]
+title = "前光"
+caption = "在 Zen 閱讀時「燈光調整」改的也是這幾個。"
+
+[[section.item]]
+key = "light.on"
+label = "前光"
+help = "Zen 啟動時前光開著"
+control = "switch"
+
+[[section.item]]
+key = "light.brightness"
+label = "亮度"
+help = "0～100"
+control = "stepper"
+step = 5
+unit = "%"
+
+[[section.item]]
+key = "light.warmth"
+label = "色溫"
+help = "0 最冷（偏藍）～10 最暖（偏橘）"
+control = "stepper"
+step = 1
+
+[[section]]
+title = "手寫"
+caption = "PDF 的手寫模式。"
+
+[[section.item]]
+key = "pen-width"
+label = "筆的粗細"
+control = "select"
+options = [
+    { value = 2.0, label = "2 px（細）" },
+    { value = 3.0, label = "3 px" },
+    { value = 4.0, label = "4 px" },
+    { value = 6.0, label = "6 px" },
+    { value = 9.0, label = "9 px（粗）" },
+]
+
+[[section]]
+title = "書庫"
+caption = "Zen 首頁書的排列順序。"
+
+[[section.item]]
+key = "sort.by"
+label = "排序"
+control = "select"
+options = [
+    { value = "recent", label = "最近讀的" },
+    { value = "added", label = "加入的時間" },
+    { value = "file", label = "檔名" },
+    { value = "field", label = "自訂欄位" },
+]
+
+[[section.item]]
+key = "sort.field"
+label = "排序用的欄位"
+help = "排序選「自訂欄位」時依這個欄位"
+control = "field"
+
+[[section.item]]
+key = "sort.descending"
+label = "反向排序"
+control = "switch"
+
+[[section]]
+title = "電源"
+
+[[section.item]]
+key = "sleep-after"
+label = "自動休眠"
+help = "多久沒操作就休眠"
+control = "select"
+options = [
+    { value = 0, label = "不自動休眠" },
+    { value = 3, label = "3 分鐘" },
+    { value = 5, label = "5 分鐘" },
+    { value = 10, label = "10 分鐘" },
+    { value = 15, label = "15 分鐘" },
+    { value = 30, label = "30 分鐘" },
+    { value = 60, label = "1 小時" },
+]
+
+[[section.item]]
+key = "light-off-after"
+label = "先關前光"
+help = "多久沒操作先關前光，一碰就開回來；比自動休眠長就不會關"
+control = "select"
+options = [
+    { value = 0, label = "不關" },
+    { value = 1, label = "1 分鐘" },
+    { value = 2, label = "2 分鐘" },
+    { value = 3, label = "3 分鐘" },
+    { value = 5, label = "5 分鐘" },
+    { value = 10, label = "10 分鐘" },
+]
+
+[[section.item]]
+key = "power-off-after"
+label = "自動關機"
+help = "休眠後一直沒人叫醒就關機，按住電源鍵開機"
+control = "select"
+options = [
+    { value = 0, label = "不關機" },
+    { value = 6, label = "6 小時" },
+    { value = 12, label = "12 小時" },
+    { value = 24, label = "1 天" },
+    { value = 48, label = "2 天" },
+    { value = 72, label = "3 天" },
+    { value = 168, label = "1 週" },
+]
+
+[[section.item]]
+key = "power-saving"
+label = "省電模式"
+help = "閱讀時不預先準備下一頁、下一章，翻頁可能慢一點；Zen 主選單也能切換"
+control = "switch"
+
+[[section]]
+title = "分頁列"
+
+[[section.item]]
+key = "tabs"
+label = "閱讀時下方的按鈕"
+help = "在 Zen 裡點書頁中間時，下方分頁列的按鈕。勾選要顯示的，拖左邊的把手排順序（上面的在左邊）。"
+control = "order"
+options = [
+    { value = "contents", label = "目錄" },
+    { value = "bookmarks", label = "書籤" },
+    { value = "display", label = "顯示調整" },
+    { value = "light", label = "燈光調整" },
+    { value = "rotate", label = "旋轉" },
+    { value = "flip", label = "翻轉" },
+    { value = "jumps", label = "跳轉" },
+]
