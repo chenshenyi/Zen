@@ -219,7 +219,8 @@ impl<P: Platform> App<P> {
             self.last_tap = Some(time);
         }
         if let Gesture::Button { button: Button::Cover, pressed } = gesture {
-            if !pressed {
+            // 皮套按下是闔上、放開是打開（docs/hardware.md）：闔上才休眠，打開時休眠的話觸控與筆都沒反應
+            if pressed {
                 self.suspend();
             }
             return;

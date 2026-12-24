@@ -6,6 +6,7 @@ use std::time::Duration;
 use super::{App, Context, Outcome, Platform};
 use crate::base::geometry::Point;
 use crate::data::paths::Paths;
+use crate::input::Button;
 use crate::input::{Input, Phase};
 use crate::render::text::Font;
 use crate::sim::Simulator;
@@ -126,4 +127,18 @@ fn a_lift_dropped_by_the_palm_guard_does_not_block_later_touches() {
     finger(&mut app, 2, Phase::Down, MENU);
     finger(&mut app, 2, Phase::Up, MENU);
     assert_eq!(app.stack.len(), 2, "點得開主選單");
+}
+
+#[test]
+fn it_sleeps_when_the_cover_closes_not_when_it_opens() {
+    let temporary = tempfile::tempdir().unwrap();
+    let mut app = started(temporary.path(), 10);
+    let cover = |app: &mut App<Simulator>, pressed| {
+        let time = app.platform().elapsed;
+        app.input(Input::Button { button: Button::Cover, pressed, time });
+    };
+    cover(&mut app, false);
+    assert_eq!(app.platform().suspended, 0, "打開皮套不休眠");
+    cover(&mut app, true);
+    assert_eq!(app.platform().suspended, 1, "闔上就休眠");
 }
