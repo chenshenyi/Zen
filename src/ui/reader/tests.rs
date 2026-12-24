@@ -44,7 +44,7 @@ fn the_progress_bar_jumps_and_the_tabs_rotate_and_adjust_the_display() {
     run(&mut app, "tap 1080 1854\n", root).unwrap();
     assert_eq!(app.context().settings.rotation, 1, "旋轉");
     // 橫式 1920×1440：顯示調整在第三格（各 320 寬）；對話框第一列是字級，「＋」在最右邊
-    run(&mut app, "tap 800 1374\ntap 1806 838\n", root).unwrap();
+    run(&mut app, "tap 800 1374\ntap 1806 706\n", root).unwrap();
     assert!((app.context().settings.font_size - 50.0).abs() < f32::EPSILON, "字級 44 → 50");
     run(&mut app, "tap 960 300\n", root).unwrap();
     let saved = Settings::load(&app.context().paths.config).unwrap();
@@ -187,4 +187,24 @@ fn writing_with_the_pen_hides_the_bars() {
     // 進度條還在的話這一下會跳到一半；收起來了就只是叫出上下列
     run(&mut app, "tap 779 1722\n", root).unwrap();
     assert!((fraction(&app) - before).abs() < f32::EPSILON, "上下列已經收起來：{before} → {}", fraction(&app));
+}
+
+/// 文字灰階選黑白：翻頁用快速更新、畫面只有黑白；叫出上下列時照常用灰階
+#[test]
+fn black_and_white_text_turns_pages_with_fast_updates() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let gray = |app: &App<Simulator>| app.platform().display().pixels().iter().any(|pixel| !matches!(pixel, 0 | 255));
+    let mut plain = reading(root);
+    run(&mut plain, "press forward\n", root).unwrap();
+    assert!(gray(&plain), "預設有反鋸齒的灰階");
+    let settings = Settings { mono_text: true, ..Settings::default() };
+    settings.save(&Paths::under(root).config).unwrap();
+    let mut app = reading(root);
+    app.restart_activity();
+    run(&mut app, "press forward\n", root).unwrap();
+    assert!(!gray(&app));
+    assert_eq!(app.activity().fast, 1);
+    run(&mut app, "tap 720 900\n", root).unwrap();
+    assert!(gray(&app), "上下列");
 }

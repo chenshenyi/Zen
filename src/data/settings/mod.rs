@@ -122,6 +122,8 @@ pub struct Settings {
     pub pen_width: f32,
     /// 翻幾頁做一次全畫面重刷（0 不做）
     pub full_refresh_every: u32,
+    /// EPUB 沒有圖片的頁只用黑白：翻頁改用較快、驅動時間較短的更新
+    pub mono_text: bool,
     pub light: Light,
     pub sort: Sort,
     pub filter: Filter,
@@ -149,6 +151,7 @@ impl Default for Settings {
             margin: 80,
             pen_width: 4.0,
             full_refresh_every: 8,
+            mono_text: false,
             light: Light::default(),
             sort: Sort::default(),
             filter: Filter::default(),

@@ -51,6 +51,11 @@ max = 100
 default = 8
 
 [[key]]
+name = "mono-text"
+type = "bool"
+default = false
+
+[[key]]
 name = "rotation"
 type = "integer"
 min = 0

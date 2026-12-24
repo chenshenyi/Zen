@@ -43,6 +43,8 @@ use crate::ui::widgets::text::{Align, label};
 
 /// 頁尾（位置與進度）的高度
 const FOOTER: i32 = 84;
+/// 黑白模式下比這個深的畫成黑色（偏高一點，反鋸齒的細筆畫才不會斷）
+const INK_BELOW: u8 = 0xA0;
 /// 頁面上方的留白
 const TOP_MARGIN: i32 = 72;
 /// 標記模式的上方列
@@ -153,10 +155,17 @@ impl Reader {
         let refresh = if every > 0 && self.turns >= every {
             self.turns = 0;
             Refresh::Full
+        } else if self.monochrome(context) {
+            Refresh::Fast
         } else {
             Refresh::Partial
         };
         vec![Command::Redraw(refresh)]
+    }
+
+    /// 這頁要不要只用黑白畫：叫出上下列時照常用灰階
+    fn monochrome(&self, context: &Context) -> bool {
+        context.settings.mono_text && !self.chrome && self.document.monochrome()
     }
 
     fn bookmarked(&self, context: &Context) -> Option<usize> {
@@ -263,6 +272,9 @@ impl Screen for Reader {
         let frame = self.frame(context);
         self.document.draw(canvas, frame, context);
         self.draw_footer(canvas, context);
+        if self.monochrome(context) {
+            canvas.threshold(INK_BELOW);
+        }
         if self.chrome {
             let bookmark = if self.bookmarked(context).is_some() { Icon::BookmarkFilled } else { Icon::Bookmark };
             let buttons = vec![(bookmark, Target::Bookmark)];

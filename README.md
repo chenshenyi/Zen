@@ -49,6 +49,7 @@ Zen 從 [NickelMenu](https://pgaskin.net/NickelMenu/) 啟動。一般用 [Zen Ma
 - 螢幕保護圖放在 `.local/share/zen/screensaver/`（PNG、JPEG），平常用 Zen Management 的「螢幕保護」頁加入與移除；每次休眠挑一張。
 - 沒操作 10 分鐘自動休眠；也可以設定沒操作幾分鐘先關前光（預設不關，一碰就開回來）。兩個都在 Zen Management 的「設定」頁改，0 是不做。
   主選單的「省電模式」打勾後，閱讀時不預先準備下一頁（PDF 不在背景畫、EPUB 不先排下一章），翻到才做，翻頁會慢一點。
+  閱讀 EPUB 時「顯示調整」的「文字灰階」選「黑白」，沒有圖片的頁改用較快的黑白更新：原理上省一點電（沒有實測），字的邊緣較粗、殘影多一些。
   休眠後 24 小時沒人叫醒就自動關機（螢幕停在「已關機」，按住電源鍵開機回到 Kobo），時數是 `settings.toml` 的 `power-off-after`，0 不關機；筆的粗細等其他設定在 `.config/zen/settings.toml`（格式見 [docs/formats.md](docs/formats.md)）。
 - Zen 不留任何記錄檔（省電、少寫快閃記憶體）；舊版留下的 `.local/state/zen/zen.log` 啟動時刪掉。
 

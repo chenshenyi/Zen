@@ -329,6 +329,11 @@ impl Document for EpubDocument {
         self.section + 1 >= self.sections.len() && self.page + 1 >= self.page_count
     }
 
+    fn monochrome(&self) -> bool {
+        let page = self.layouts.get(&self.section).and_then(|pages| pages.get(self.page));
+        page.is_some_and(|page| !page.items.iter().any(|item| matches!(item, Item::Image { .. })))
+    }
+
     fn location(&self) -> String {
         format!("{}／{}", self.page + 1, self.page_count)
     }

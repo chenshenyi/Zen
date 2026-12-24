@@ -58,6 +58,12 @@ help = "EPUB 由上往下、由右往左排，點左邊、往右滑是下一頁"
 control = "switch"
 
 [[section.item]]
+key = "mono-text"
+label = "黑白翻頁"
+help = "沒有圖片的頁只用黑白：翻頁快、省一點電，字的邊緣較粗、殘影多一些"
+control = "switch"
+
+[[section.item]]
 key = "margin"
 label = "留白"
 help = "頁面四周空多少"
