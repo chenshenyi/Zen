@@ -10,6 +10,7 @@ use activity::Activity;
 use super::{App, Outcome, Platform, Refresh, Woke};
 use crate::data::settings::Light;
 use crate::input::Seconds;
+use crate::input::gesture::Recognizer;
 
 const SECONDS_PER_HOUR: Seconds = 3600.0;
 
@@ -104,6 +105,8 @@ impl<P: Platform> App<P> {
             }
         }
         self.brighten();
+        // 睡前碰著螢幕的手指，它的「抬起」在休眠與喚醒時丟掉了；不忘掉的話醒來後觸控全部沒反應
+        self.recognizer = Recognizer::default();
         self.last_input = self.platform.now();
         self.activity = Activity::new(self.last_input);
         self.redraw(Refresh::Full);

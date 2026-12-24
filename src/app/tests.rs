@@ -4,7 +4,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::{App, Context, Outcome, Platform};
+use crate::base::geometry::Point;
 use crate::data::paths::Paths;
+use crate::input::{Input, Phase};
 use crate::render::text::Font;
 use crate::sim::Simulator;
 use crate::sim::script::run;
@@ -88,4 +90,40 @@ fn the_front_light_goes_off_before_sleeping_and_comes_back_on_input() {
     run(&mut app, "wait 200\nwait 450\n", root).unwrap();
     assert_eq!(app.platform().suspended, 1, "十分鐘沒操作照樣休眠");
     assert!(app.platform().light.on, "醒來照設定開燈");
+}
+
+fn finger(app: &mut App<Simulator>, id: i32, phase: Phase, point: Point) {
+    let time = app.platform().elapsed;
+    app.input(Input::Touch { id, phase, point, time });
+}
+
+/// 書庫右上角的主選單
+const MENU: Point = Point::new(1374, 66);
+
+#[test]
+fn a_finger_still_down_when_falling_asleep_does_not_block_touches_after_waking() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let mut app = started(root, 10);
+    finger(&mut app, 1, Phase::Down, Point::new(700, 1000));
+    // 抬起在休眠時丟掉了
+    run(&mut app, "press power\nwait 1\n", root).unwrap();
+    finger(&mut app, 2, Phase::Down, MENU);
+    finger(&mut app, 2, Phase::Up, MENU);
+    assert_eq!(app.stack.len(), 2, "點得開主選單");
+}
+
+#[test]
+fn a_lift_dropped_by_the_palm_guard_does_not_block_later_touches() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let mut app = started(root, 10);
+    finger(&mut app, 1, Phase::Down, Point::new(700, 1000));
+    let time = app.platform().elapsed;
+    app.input(Input::Pen { phase: Phase::Down, point: Point::new(10, 1000), pressure: 0.5, time });
+    finger(&mut app, 1, Phase::Up, Point::new(700, 1000));
+    run(&mut app, "wait 2\n", root).unwrap();
+    finger(&mut app, 2, Phase::Down, MENU);
+    finger(&mut app, 2, Phase::Up, MENU);
+    assert_eq!(app.stack.len(), 2, "點得開主選單");
 }

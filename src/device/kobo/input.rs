@@ -1,6 +1,6 @@
 //! 讀輸入裝置：每個裝置一條執行緒，解碼後送進同一個通道。觸控那條每 0.1 秒醒一次，
 //! 把沒接回的筆「抬起」送出。裝置依回報的功能找（`discovery`），見 `docs/hardware.md`「找輸入裝置」。
-//! 找不到或讀不到的裝置略過。
+//! 找不到或讀不到的裝置略過。觸控裝置讀到一半失敗時重新找、重新開（`touch_loop`）。
 
 use std::fs::{self, File};
 use std::io::Read;
@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::Sender;
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::device::discovery::{self, Device};
 use crate::device::events::{
@@ -31,6 +31,9 @@ const POWER: [&str; 3] = [
 const KEYS: [u16; 5] = [193, 194, 116, 59, 35];
 /// 筆抬起、等著看會不會接回時，觸控執行緒多久醒來一次（毫秒）；其他時候一直等到有輸入
 const WAKE_MILLISECONDS: i32 = 100;
+/// 觸控裝置讀取失敗後隔多久重開；一直開不起來就加倍，到 `REOPEN_MAX` 為止
+const REOPEN_FIRST: Duration = Duration::from_millis(200);
+const REOPEN_MAX: Duration = Duration::from_secs(5);
 
 /// 開好的輸入裝置
 type Opened = File;
@@ -101,33 +104,51 @@ const fn transform(rotation: u8, (width, height): (i32, i32), scale: (f32, f32))
     }
 }
 
+/// 讀一個觸控裝置直到讀取失敗（回傳 true）或收的那端關了（false）
+fn read_touch(mut file: File, sender: &Sender<Input>, rotation: &AtomicU8, portrait: (i32, i32)) -> bool {
+    // 面板的 X 對到直式的高、Y 對到直式的寬（見 docs/hardware.md「觸控與手寫筆」）
+    let (x, y) = (maximum(&file, ABS_MT_POSITION_X), maximum(&file, ABS_MT_POSITION_Y));
+    let scale = (scale(x, portrait.1), scale(y, portrait.0));
+    let mut touches = Touches::default();
+    let mut output = Vec::new();
+    loop {
+        // 沒有等著定案的筆時一直等（-1），不定時醒來：閒著時這條執行緒不耗電
+        let wait = if touches.waiting() { WAKE_MILLISECONDS } else { -1 };
+        if wait_readable(&file, wait) {
+            let Some(event) = read_event(&mut file) else { return true };
+            touches.feed(event, transform(rotation.load(Ordering::Relaxed), portrait, scale), &mut output);
+        } else {
+            touches.flush(now(), &mut output);
+        }
+        for input in mem::take(&mut output) {
+            if sender.send(input).is_err() {
+                return false;
+            }
+        }
+    }
+}
+
+/// 觸控（手指與筆）的執行緒。裝置讀取失敗時（例如休眠醒來後驅動重新註冊了裝置）重新找、重新開：
+/// 執行緒一結束，觸控與筆就再也沒反應，只剩按鍵能用
+fn touch_loop(mut file: File, sender: &Sender<Input>, rotation: &AtomicU8, portrait: (i32, i32)) {
+    while read_touch(file, sender, rotation, portrait) {
+        let mut pause = REOPEN_FIRST;
+        file = loop {
+            thread::sleep(pause);
+            if let Some(reopened) = find_devices().0 {
+                break reopened;
+            }
+            pause = (pause * 2).min(REOPEN_MAX);
+        };
+    }
+}
+
 /// 開始讀所有輸入裝置；`rotation` 是驅動的旋轉值（主執行緒轉向時更新），`portrait` 是直式寬高
 pub fn spawn(sender: &Sender<Input>, rotation: &Arc<AtomicU8>, portrait: (i32, i32)) {
     let (touch, keys) = find_devices();
-    if let Some(mut file) = touch {
-        // 面板的 X 對到直式的高、Y 對到直式的寬（見 docs/hardware.md「觸控與手寫筆」）
-        let (x, y) = (maximum(&file, ABS_MT_POSITION_X), maximum(&file, ABS_MT_POSITION_Y));
-        let scale = (scale(x, portrait.1), scale(y, portrait.0));
+    if let Some(file) = touch {
         let (sender, rotation) = (sender.clone(), Arc::clone(rotation));
-        thread::spawn(move || {
-            let mut touches = Touches::default();
-            let mut output = Vec::new();
-            loop {
-                // 沒有等著定案的筆時一直等（-1），不定時醒來：閒著時這條執行緒不耗電
-                let wait = if touches.waiting() { WAKE_MILLISECONDS } else { -1 };
-                if wait_readable(&file, wait) {
-                    let Some(event) = read_event(&mut file) else { break };
-                    touches.feed(event, transform(rotation.load(Ordering::Relaxed), portrait, scale), &mut output);
-                } else {
-                    touches.flush(now(), &mut output);
-                }
-                for input in mem::take(&mut output) {
-                    if sender.send(input).is_err() {
-                        return;
-                    }
-                }
-            }
-        });
+        thread::spawn(move || touch_loop(file, &sender, &rotation, portrait));
     }
     for mut file in keys {
         let (sender, rotation) = (sender.clone(), Arc::clone(rotation));
