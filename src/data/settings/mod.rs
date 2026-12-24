@@ -90,6 +90,17 @@ impl From<SortInput> for Sort {
     }
 }
 
+/// 首頁列什麼
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum View {
+    /// 整個書庫（排序、篩選）
+    #[default]
+    Library,
+    /// 演出清單（照場次與曲序）
+    Setlist,
+}
+
 /// 前光：亮度 0～100、色溫 0～10（0 最冷）
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
@@ -125,6 +136,7 @@ pub struct Settings {
     /// EPUB 沒有圖片的頁只用黑白：翻頁改用較快、驅動時間較短的更新
     pub mono_text: bool,
     pub light: Light,
+    pub view: View,
     pub sort: Sort,
     pub filter: Filter,
     /// 螢幕方向：0 直式，1～3 順時針轉 90 度的倍數
@@ -153,6 +165,7 @@ impl Default for Settings {
             full_refresh_every: 8,
             mono_text: false,
             light: Light::default(),
+            view: View::default(),
             sort: Sort::default(),
             filter: Filter::default(),
             rotation: 0,

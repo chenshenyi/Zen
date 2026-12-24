@@ -6,7 +6,7 @@ use std::path::Path;
 use crate::app::{App, Context, Platform};
 use crate::data::library::{Jump, Position};
 use crate::data::paths::Paths;
-use crate::data::settings::Settings;
+use crate::data::settings::{Settings, View};
 use crate::document::epub::sample;
 use crate::document::pdf;
 use crate::render::text::Font;
@@ -207,4 +207,42 @@ fn black_and_white_text_turns_pages_with_fast_updates() {
     assert_eq!(app.activity().fast, 1);
     run(&mut app, "tap 720 900\n", root).unwrap();
     assert!(gray(&app), "上下列");
+}
+
+/// 演出清單：從第一頁打開，翻過頭尾接同一場的前後曲，到場次的頭尾停住
+#[test]
+fn a_setlist_turns_from_one_piece_into_the_next_within_a_section() {
+    for power_saving in [false, true] {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path();
+        let paths = Paths::under(root);
+        paths.create();
+        fs::write(paths.books.join("甲.pdf"), pdf::sample(2)).unwrap();
+        fs::write(paths.books.join("乙.pdf"), pdf::sample(3)).unwrap();
+        let list = r#"{"version": 1, "sections": [
+            {"name": "一", "books": [{"id": "", "file": "甲.pdf"}, {"id": "", "file": "乙.pdf"}]},
+            {"name": "二", "books": [{"id": "", "file": "甲.pdf"}]}]}"#;
+        fs::write(paths.data.join("setlist.json"), list).unwrap();
+        let settings = Settings { view: View::Setlist, power_saving, ..Settings::default() };
+        settings.save(&paths.config).unwrap();
+        let font = Font::load(Path::new("assets/fonts/Iansui-Regular.ttf")).unwrap();
+        let simulator = Simulator::default();
+        let context = Context::load(Paths::under(root), font, simulator.unix_time());
+        let mut app = App::new(simulator, context, Box::new(Home::default()));
+        let at = |shown: &App<Simulator>, file: &str| {
+            let library = &shown.context().library;
+            let book = library.books.iter().find(|book| book.path == file).unwrap();
+            library.progress.get(&book.id).and_then(|progress| progress.position)
+        };
+        let page = |page| Some(Position::Page { page });
+        // 場次標題 110 像素、下面第一首
+        run(&mut app, "tap 700 320\npress forward\npress forward\n", root).unwrap();
+        assert_eq!(at(&app, "乙.pdf"), page(0), "接到下一首的第一頁");
+        run(&mut app, "press forward\npress forward\npress forward\n", root).unwrap();
+        assert_eq!(at(&app, "乙.pdf"), page(2), "場次的最後一頁停住");
+        run(&mut app, "press backward\npress backward\npress backward\n", root).unwrap();
+        assert_eq!(at(&app, "甲.pdf"), page(1), "往回接上一首的最後一頁");
+        run(&mut app, "press backward\npress backward\npress forward\n", root).unwrap();
+        assert_eq!(at(&app, "甲.pdf"), page(1), "場次的第一頁停住");
+    }
 }

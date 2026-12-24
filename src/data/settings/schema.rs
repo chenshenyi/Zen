@@ -36,13 +36,14 @@ enum Kind {
     },
 }
 
+const VIEWS: [&str; 2] = ["library", "setlist"];
 const SORT_BY: [&str; 4] = ["recent", "added", "file", "field"];
 
 /// Zen 自己管的表格：Zen Management 不列、不改，也不算不認得
 const MANAGED: [&str; 1] = ["filter"];
 
 /// 認得的鍵（以「.」分隔表格），Zen Management 依這個順序列出
-const KEYS: [(&str, Kind); 20] = [
+const KEYS: [(&str, Kind); 21] = [
     ("font-size", Kind::Float { min: 16.0, max: 160.0 }),
     ("line-height", Kind::Float { min: 1.0, max: 3.0 }),
     ("paragraph-spacing", Kind::Float { min: 0.0, max: 3.0 }),
@@ -60,6 +61,7 @@ const KEYS: [(&str, Kind); 20] = [
     ("light.on", Kind::Bool),
     ("light.brightness", Kind::Integer { min: 0, max: 100 }),
     ("light.warmth", Kind::Integer { min: 0, max: 10 }),
+    ("view", Kind::Choice(&VIEWS)),
     ("sort.by", Kind::Choice(&SORT_BY)),
     ("sort.field", Kind::Text),
     ("sort.descending", Kind::Bool),

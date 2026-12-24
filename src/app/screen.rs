@@ -34,6 +34,10 @@ pub enum Action {
     SaveSettings,
     /// 打開書（識別碼）
     Open(String),
+    /// 打開演出清單裡第幾個場次的第幾首
+    OpenPiece(usize, usize),
+    /// 書庫與演出清單兩種首頁互換
+    ToggleSetlist,
     /// 閱讀中：打開目錄、跳到目錄第幾項、打開顯示調整
     ShowContents,
     GoToEntry(usize),

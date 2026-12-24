@@ -68,6 +68,12 @@ pub trait Document: fmt::Debug {
         false
     }
 
+    /// 到這本書的尾（`forward`）或頭還有幾頁；還很遠、算不出來時是 None
+    fn pages_left(&self, forward: bool) -> Option<usize>;
+
+    /// 先準備好目前這頁（演出清單先打開的下一首）
+    fn warm(&mut self, _frame: Rect, _context: &Context) {}
+
     /// 目前這頁只有文字與線條，改成黑白不會少掉內容
     fn monochrome(&self) -> bool {
         false

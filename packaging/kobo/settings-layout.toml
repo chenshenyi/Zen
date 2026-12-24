@@ -152,6 +152,13 @@ title = "書庫"
 caption = "Zen 首頁書的排列順序。"
 
 [[section.item]]
+key = "view"
+label = "首頁"
+help = "演出清單照場次與曲序列出，不理會排序與篩選"
+control = "select"
+options = [{ value = "library", label = "書庫" }, { value = "setlist", label = "演出清單" }]
+
+[[section.item]]
 key = "sort.by"
 label = "排序"
 control = "select"

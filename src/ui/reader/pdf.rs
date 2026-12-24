@@ -209,6 +209,15 @@ impl Document for PdfDocument {
         true
     }
 
+    fn pages_left(&self, forward: bool) -> Option<usize> {
+        Some(if forward { self.count - 1 - self.page } else { self.page })
+    }
+
+    /// 在背景畫目前這頁
+    fn warm(&mut self, frame: Rect, _context: &Context) {
+        self.prefetch(&[self.page], (frame.width(), frame.height()));
+    }
+
     fn position(&self) -> Position {
         Position::Page { page: self.page_number() }
     }

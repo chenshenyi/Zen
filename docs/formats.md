@@ -7,7 +7,7 @@
 | 資料夾 | Kobo 上的位置 | 內容 |
 |---|---|---|
 | 設定 `$XDG_CONFIG_HOME/zen/` | `/mnt/onboard/.config/zen/` | `settings.toml` |
-| 資料 `$XDG_DATA_HOME/zen/` | `/mnt/onboard/.local/share/zen/` | `books/`（書檔）、`library.json`（書目）、`progress/`、`ink/`、`screensaver/` |
+| 資料 `$XDG_DATA_HOME/zen/` | `/mnt/onboard/.local/share/zen/` | `books/`（書檔）、`library.json`（書目）、`setlist.json`（演出清單）、`progress/`、`ink/`、`screensaver/` |
 | 快取 `$XDG_CACHE_HOME/zen/` | `/mnt/onboard/.cache/zen/` | `scan.json`（找書的快取，可以整個刪掉） |
 | 狀態 `$XDG_STATE_HOME/zen/` | `/mnt/onboard/.local/state/zen/` | `.reboot`、`.poweroff`、`.usb` |
 
@@ -24,6 +24,7 @@ Zen 寫的設定、進度、筆跡與 `scan.json` 都經 `base::storage::write_a
 |---|---|---|
 | `books/` | Zen Management（或手動複製） | EPUB（`.epub`、`.kepub`）、PDF，副檔名不分大小寫；可以有子資料夾，以「.」開頭的略過 |
 | `library.json` | Zen Management；Zen 只讀 | 自訂欄位的定義與每本書的值（下面） |
+| `setlist.json` | Zen Management；Zen 只讀 | 演出清單（下面） |
 | `settings.toml` | Zen 與 Zen Management | 設定（下面）；USB 連線時 Zen 沒在跑，兩邊不會同時寫 |
 | `screensaver/` | Zen Management（或手動複製）；Zen 只讀 | 螢幕保護圖：PNG、JPEG（以「.」開頭的略過）。休眠時依時間挑一張、等比例放進整個畫面；沒有圖時畫「Zen 休眠中」 |
 | `progress/<識別碼>.json` | Zen | 每本書的閱讀進度、書籤與跳轉標記 |
@@ -83,6 +84,22 @@ Zen 寫的設定、進度、筆跡與 `scan.json` 都經 `base::storage::write_a
 - `books/` 裡有、書目裡沒有的書照樣列出：書名用檔名（去掉資料夾與副檔名），加入時間用檔案的修改時間。
   書目裡有、`books/` 裡找不到的書不列。
 
+## setlist.json
+
+```json
+{
+  "version": 1,
+  "sections": [
+    {"name": "第一場", "books": [{"id": "0123456789abcdef", "file": "樂譜/某首.pdf"}]}
+  ]
+}
+```
+
+- `version`：目前是 1；比 Zen 認得的新、或格式錯誤時當作空的清單。
+- `sections`：場次，依顯示順序；`books` 依曲序，同一本可以出現多次。
+- 每首先用 `id`（識別碼）對書檔，對不到再用 `file`（相對於 `books/`）；都找不到的不列。
+- Zen Management 移除或換掉書檔時要一起改這份清單。
+
 ## settings.toml
 
 鍵名是 kebab-case；沒寫的鍵用預設值，不認得的鍵略過。整份格式錯誤時全部用預設值，原檔改名成 `settings.toml.bad` 留著（下一次再錯會蓋掉上一份），改好後改回原名即可。
@@ -98,6 +115,7 @@ Zen 存檔時整份重新產生（註解與不認得的鍵不會留下）。
 | `pen-width` | `4.0` | 手寫筆的粗細（像素） |
 | `full-refresh-every` | `8` | 翻幾頁做一次全畫面重刷（0 不做）；顯示調整提供 0、4、8、12、20 |
 | `mono-text` | `false` | EPUB 沒有圖片的頁只用黑白：翻頁改用較快的更新（DU），驅動時間短、殘影多一些；顯示調整的「文字灰階」切換 |
+| `view` | `"library"` | 首頁列什麼：`library` 整個書庫、`setlist` 演出清單（照場次與曲序，排序與篩選不算）；主選單的「演出清單」切換 |
 | `rotation` | `0` | 螢幕方向：0 直式，1～3 順時針轉 90 度的倍數 |
 | `tabs` | `["contents", "bookmarks", "display", "light", "rotate", "jumps"]` | 閱讀時下方分頁列的按鈕，由左到右，最多 6 個：`contents` 目錄、`bookmarks` 書籤清單、`display` 顯示調整、`light` 燈光調整、`rotate` 旋轉（順時針 90 度）、`flip` 翻轉（180 度）、`jumps` 跳轉標記清單。不認得的與重複的略過，一個都沒有時用預設 |
 | `sleep-after` | `10` | 多久沒操作（觸控、筆、按鍵）自動休眠，分鐘；0 不自動休眠。問要不要連線到電腦時不睡 |

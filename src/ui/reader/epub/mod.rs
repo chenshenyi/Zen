@@ -329,6 +329,18 @@ impl Document for EpubDocument {
         self.section + 1 >= self.sections.len() && self.page + 1 >= self.page_count
     }
 
+    fn pages_left(&self, forward: bool) -> Option<usize> {
+        if forward {
+            (self.section + 1 >= self.sections.len()).then(|| self.page_count.saturating_sub(self.page + 1))
+        } else {
+            (self.section == 0).then_some(self.page)
+        }
+    }
+
+    fn warm(&mut self, frame: Rect, context: &Context) {
+        self.settle(frame, context);
+    }
+
     fn monochrome(&self) -> bool {
         let page = self.layouts.get(&self.section).and_then(|pages| pages.get(self.page));
         page.is_some_and(|page| !page.items.iter().any(|item| matches!(item, Item::Image { .. })))

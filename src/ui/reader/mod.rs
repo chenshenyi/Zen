@@ -10,6 +10,7 @@ pub mod document;
 pub mod epub;
 mod jumps;
 pub mod pdf;
+mod queue;
 mod tabs;
 #[cfg(test)]
 mod tests;
@@ -21,6 +22,8 @@ use document::{Document, Inked, Pen};
 use epub::EpubDocument;
 use jumps::{Naming, button_row};
 use pdf::PdfDocument;
+use queue::Queue;
+pub use queue::open_piece;
 use tabs::{Target, configured_tabs};
 
 use crate::app::{Action, Command, Context, Refresh, Screen};
@@ -76,21 +79,36 @@ pub struct Reader {
     progress_unsaved: bool,
     /// 手指一碰到就跳了的標記（第幾個）：這次抬起時的點一下、長按或滑動不再處理
     pressed_jump: Option<usize>,
+    /// 從演出清單打開的：翻過頭尾接前後的曲子
+    queue: Option<Queue>,
 }
 
-/// 打開書庫裡的書
+/// 打開書庫裡的書，停在上次讀到的地方
 ///
 /// # Errors
 /// 書不在書庫裡、格式還不支援或打不開時回傳原因
 pub fn open(id: &str, context: &Context) -> Result<Reader, String> {
-    let book = context.library.book(id).ok_or("書庫裡沒有這本書")?.clone();
-    let path = context.library.absolute_path(&book);
-    let document: Box<dyn Document> = match book.kind {
+    let mut reader = open_with(id, context)?;
+    if let Some(position) = reader.progress.position {
+        reader.document.go_to(position, Rect::default(), context);
+    }
+    Ok(reader)
+}
+
+fn document_of(book: &Book, context: &Context) -> Result<Box<dyn Document>, String> {
+    let path = context.library.absolute_path(book);
+    Ok(match book.kind {
         Kind::Epub => Box::new(EpubDocument::new(Epub::open(&path)?)),
-        Kind::Pdf => Box::new(PdfDocument::open(PdfFile::open(&path, context.font.path())?, id, context)?),
-    };
+        Kind::Pdf => Box::new(PdfDocument::open(PdfFile::open(&path, context.font.path())?, &book.id, context)?),
+    })
+}
+
+/// 打開書庫裡的書，停在第一頁
+fn open_with(id: &str, context: &Context) -> Result<Reader, String> {
+    let book = context.library.book(id).ok_or("書庫裡沒有這本書")?.clone();
+    let document = document_of(&book, context)?;
     let progress = context.library.progress.get(id).cloned().unwrap_or_default();
-    let mut reader = Reader {
+    Ok(Reader {
         title: context.library.title(&book),
         book,
         document,
@@ -105,17 +123,18 @@ pub fn open(id: &str, context: &Context) -> Result<Reader, String> {
         naming: None,
         progress_unsaved: false,
         pressed_jump: None,
-    };
-    if let Some(position) = reader.progress.position {
-        reader.document.go_to(position, Rect::default(), context);
-    }
-    Ok(reader)
+        queue: None,
+    })
 }
 
 #[expect(clippy::multiple_inherent_impl, reason = "跳轉標記的方法在 jumps.rs，這個檔才不會超過 400 行")]
 impl Reader {
     fn frame(&self, context: &Context) -> Rect {
-        if self.document.full_bleed() {
+        self.frame_for(self.document.full_bleed(), context)
+    }
+
+    const fn frame_for(&self, full_bleed: bool, context: &Context) -> Rect {
+        if full_bleed {
             return Rect::new(self.screen.left, self.screen.top, self.screen.right, self.screen.bottom - FOOTER);
         }
         let margin = context.settings.margin;
@@ -145,8 +164,13 @@ impl Reader {
     fn turn(&mut self, forward: bool, context: &mut Context) -> Vec<Command> {
         let frame = self.frame(context);
         if !self.document.turn(forward, frame, context) {
-            return Vec::new();
+            return self.cross(forward, context);
         }
+        self.turned(context)
+    }
+
+    /// 換到新的一頁之後：存進度，決定怎麼更新螢幕
+    fn turned(&mut self, context: &mut Context) -> Vec<Command> {
         // 標記模式翻頁是在找要跳去的地方，上下列留著
         self.chrome = self.marking.is_some();
         self.save(context);
@@ -264,6 +288,7 @@ impl Screen for Reader {
         let frame = self.frame(context);
         let targets = self.jump_targets(context);
         self.document.prepare(frame, context, &targets);
+        self.prepare_neighbour(context);
     }
 
     fn draw(&mut self, canvas: &mut Canvas, context: &Context) {
@@ -401,6 +426,8 @@ impl Screen for Reader {
             | Action::Light(_)
             | Action::SaveSettings
             | Action::Open(_)
+            | Action::OpenPiece(..)
+            | Action::ToggleSetlist
             | Action::Exit
             | Action::Reboot
             | Action::ShareUsb
