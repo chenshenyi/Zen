@@ -133,9 +133,9 @@ fn a_lift_dropped_by_the_palm_guard_does_not_block_later_touches() {
 fn it_sleeps_when_the_cover_closes_not_when_it_opens() {
     let temporary = tempfile::tempdir().unwrap();
     let mut app = started(temporary.path(), 10);
-    let cover = |app: &mut App<Simulator>, pressed| {
-        let time = app.platform().elapsed;
-        app.input(Input::Button { button: Button::Cover, pressed, time });
+    let cover = |target: &mut App<Simulator>, pressed| {
+        let time = target.platform().elapsed;
+        target.input(Input::Button { button: Button::Cover, pressed, time });
     };
     cover(&mut app, false);
     assert_eq!(app.platform().suspended, 0, "打開皮套不休眠");
