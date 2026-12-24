@@ -1,6 +1,7 @@
 //! App 自己處理的動作（轉向、前光、省電模式、存設定、離開）；其他動作交給最上層的畫面。
 
 use super::{Action, App, Outcome, Platform, Refresh};
+use crate::data::settings::View;
 
 #[expect(clippy::multiple_inherent_impl, reason = "全域動作放在這裡，mod.rs 才不會超過 400 行")]
 impl<P: Platform> App<P> {
@@ -26,6 +27,12 @@ impl<P: Platform> App<P> {
                 self.context.save_settings();
                 Some(Refresh::Partial)
             }
+            Action::ToggleSetlist => {
+                let settings = &mut self.context.settings;
+                settings.view = if settings.view == View::Setlist { View::Library } else { View::Setlist };
+                self.context.save_settings();
+                Some(Refresh::Partial)
+            }
             Action::SaveSettings => {
                 self.context.save_settings();
                 Some(Refresh::Partial)
@@ -47,6 +54,7 @@ impl<P: Platform> App<P> {
             | Action::Filter(_)
             | Action::ShowLight
             | Action::Open(_)
+            | Action::OpenPiece(..)
             | Action::ShowContents
             | Action::GoToEntry(_)
             | Action::ShowBookmarks

@@ -1,13 +1,15 @@
 //! 書庫首頁：依設定篩選、排序的書單，分頁；上方有篩選、排序與主選單。排序與篩選都可以用自訂欄位。
+//! 主選單可以換成演出清單模式（`setlist`）：照場次與曲序，沒有篩選、排序。
 
 pub mod filter;
 pub mod rows;
+mod setlist;
 
 use crate::app::{Action, Command, Context, Refresh, Screen};
 use crate::base::geometry::Rect;
 use crate::base::numeric::{index, quotient, quotient_usize};
 use crate::data::library::order;
-use crate::data::settings::{Sort, SortBy};
+use crate::data::settings::{Sort, SortBy, View};
 use crate::input::Button;
 use crate::input::gesture::{Direction, Gesture};
 use crate::render::graphics::Canvas;
@@ -27,6 +29,7 @@ enum Target {
     Sort,
     Menu,
     Book(String),
+    Piece(usize, usize),
     Previous,
     Next,
 }
@@ -35,17 +38,19 @@ enum Target {
 pub struct Home {
     page: usize,
     pages: usize,
+    /// 演出清單翻到第幾頁
+    listed: usize,
     hits: Hits<Target>,
 }
 
 impl Home {
-    fn turn(&mut self, forward: bool) -> Vec<Command> {
-        let page =
-            if forward { (self.page + 1).min(self.pages.saturating_sub(1)) } else { self.page.saturating_sub(1) };
-        if page == self.page {
+    fn turn(&mut self, forward: bool, view: View) -> Vec<Command> {
+        let current = if view == View::Setlist { &mut self.listed } else { &mut self.page };
+        let page = if forward { (*current + 1).min(self.pages.saturating_sub(1)) } else { current.saturating_sub(1) };
+        if page == *current {
             return Vec::new();
         }
-        self.page = page;
+        *current = page;
         vec![Command::Redraw(Refresh::Partial)]
     }
 
@@ -74,12 +79,14 @@ impl Home {
             }
             Target::Filter => vec![Command::Act(Action::ShowFilter)],
             Target::Menu => {
+                let listed = context.settings.view == View::Setlist;
                 let items = vec![
                     MenuItem::new("前光", Some(Icon::Light), Action::ShowLight),
                     MenuItem::new("旋轉螢幕", Some(Icon::Rotate), Action::Rotate),
                     MenuItem::new("翻轉螢幕", Some(Icon::Flip), Action::Flip),
                     MenuItem::new("省電模式", Some(Icon::Battery), Action::TogglePowerSaving)
                         .checked(context.settings.power_saving),
+                    MenuItem::new("演出清單", Some(Icon::Contents), Action::ToggleSetlist).checked(listed),
                     MenuItem::new("連線到電腦", Some(Icon::Usb), Action::ShareUsb),
                     MenuItem::new("重新開機", Some(Icon::Power), Action::Reboot),
                     MenuItem::new("離開 Zen", Some(Icon::Exit), Action::Exit),
@@ -87,9 +94,63 @@ impl Home {
                 vec![Command::Push(Box::new(Menu::new(items, rect)))]
             }
             Target::Book(id) => vec![Command::Act(Action::Open(id))],
-            Target::Previous => self.turn(false),
-            Target::Next => self.turn(true),
+            Target::Piece(section, index) => vec![Command::Act(Action::OpenPiece(section, index))],
+            Target::Previous => self.turn(false, context.settings.view),
+            Target::Next => self.turn(true, context.settings.view),
         }
+    }
+}
+
+/// 書庫沒有書可列時的說明
+fn empty_library(canvas: &mut Canvas, context: &Context, list: Rect) {
+    let filtered = context.settings.filter.is_active();
+    let hint = list.split_top(quotient(list.height(), 3)).1;
+    label(
+        canvas,
+        &context.font,
+        if filtered { "沒有符合篩選的書" } else { "書庫裡還沒有書" },
+        hint.split_top(BAR_HEIGHT).0,
+        (BODY_SIZE, BLACK, Align::Center),
+    );
+    let detail = hint.split_top(BAR_HEIGHT).1.split_top(BAR_HEIGHT).0.inset_horizontal(PADDING);
+    label(
+        canvas,
+        &context.font,
+        if filtered {
+            "點上方的篩選換一個條件"
+        } else {
+            "用 Zen 管理匯入書（接上電腦時加的書，拔線後 Zen 重開就會出現）"
+        },
+        detail,
+        (SMALL_SIZE, GRAY, Align::Center),
+    );
+}
+
+#[expect(clippy::multiple_inherent_impl, reason = "兩種首頁各一段")]
+impl Home {
+    fn draw_setlist(&mut self, canvas: &mut Canvas, context: &Context, bar: Rect, list: Rect, bottom: Rect) {
+        top_bar(canvas, context, bar, (None, "演出清單"), &[(Icon::Menu, Target::Menu)], &mut self.hits);
+        let pages = setlist::pages(context, list.height());
+        self.pages = pages.len().max(1);
+        self.listed = self.listed.min(self.pages - 1);
+        if let Some(lines) = pages.get(self.listed) {
+            for (row, section, index) in setlist::draw(canvas, context, list, lines) {
+                self.hits.push(row, Target::Piece(section, index));
+            }
+        } else {
+            let hint = list.split_top(quotient(list.height(), 3)).1.split_top(BAR_HEIGHT).0;
+            label(canvas, &context.font, "演出清單是空的", hint, (BODY_SIZE, BLACK, Align::Center));
+        }
+        let pieces: usize = context.library.setlist.sections.iter().map(|section| section.books.len()).sum();
+        let info = format!("{} 場　{pieces} 首", context.library.setlist.sections.len());
+        pager(
+            canvas,
+            context,
+            bottom,
+            (&info, self.listed, self.pages),
+            (Target::Previous, Target::Next),
+            &mut self.hits,
+        );
     }
 }
 
@@ -98,6 +159,10 @@ impl Screen for Home {
         self.hits.clear();
         let (bar, below) = canvas.rect().split_top(BAR_HEIGHT);
         let (list, bottom) = below.split_bottom(BAR_HEIGHT);
+        if context.settings.view == View::Setlist {
+            self.draw_setlist(canvas, context, bar, list, bottom);
+            return;
+        }
         top_bar(
             canvas,
             context,
@@ -119,27 +184,7 @@ impl Screen for Home {
             self.hits.push(row, Target::Book(book.id.clone()));
         }
         if books.is_empty() {
-            let filtered = context.settings.filter.is_active();
-            let hint = list.split_top(quotient(list.height(), 3)).1;
-            label(
-                canvas,
-                &context.font,
-                if filtered { "沒有符合篩選的書" } else { "書庫裡還沒有書" },
-                hint.split_top(BAR_HEIGHT).0,
-                (BODY_SIZE, BLACK, Align::Center),
-            );
-            let detail = hint.split_top(BAR_HEIGHT).1.split_top(BAR_HEIGHT).0.inset_horizontal(PADDING);
-            label(
-                canvas,
-                &context.font,
-                if filtered {
-                    "點上方的篩選換一個條件"
-                } else {
-                    "用 Zen 管理匯入書（接上電腦時加的書，拔線後 Zen 重開就會出現）"
-                },
-                detail,
-                (SMALL_SIZE, GRAY, Align::Center),
-            );
+            empty_library(canvas, context, list);
         }
         let filter = &context.settings.filter;
         let shown_filter = if filter.is_active() { format!("　{}", filter.label()) } else { String::new() };
@@ -161,9 +206,9 @@ impl Screen for Home {
                 None => Vec::new(),
             },
             Gesture::Swipe { direction: Direction::Left, .. }
-            | Gesture::Button { button: Button::Forward, pressed: false } => self.turn(true),
+            | Gesture::Button { button: Button::Forward, pressed: false } => self.turn(true, context.settings.view),
             Gesture::Swipe { direction: Direction::Right, .. }
-            | Gesture::Button { button: Button::Backward, pressed: false } => self.turn(false),
+            | Gesture::Button { button: Button::Backward, pressed: false } => self.turn(false, context.settings.view),
             Gesture::Hold(_)
             | Gesture::Swipe { .. }
             | Gesture::Pen { .. }
@@ -195,7 +240,12 @@ impl Screen for Home {
                 Ok(reader) => vec![Command::Push(Box::new(reader))],
                 Err(error) => vec![Command::Push(Box::new(Notice::new("打不開這本書", &error)))],
             },
+            Action::OpenPiece(section, index) => match reader::open_piece(section, index, context) {
+                Ok(reader) => vec![Command::Push(Box::new(reader))],
+                Err(error) => vec![Command::Push(Box::new(Notice::new("打不開這本書", &error)))],
+            },
             Action::Rotate
+            | Action::ToggleSetlist
             | Action::Flip
             | Action::Light(_)
             | Action::SaveSettings

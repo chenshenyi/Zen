@@ -6,6 +6,7 @@ pub mod identity;
 pub mod order;
 pub mod progress;
 pub mod scan;
+pub mod setlist;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -14,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 pub use catalog::{Catalog, Field, FieldType, Show, Value};
 pub use progress::{Jump, Position, Progress};
+pub use setlist::Setlist;
 
 use crate::data::paths::Paths;
 
@@ -81,6 +83,8 @@ pub struct Library {
     pub fields: Vec<Field>,
     pub books: Vec<Book>,
     pub progress: HashMap<String, Progress>,
+    /// 演出清單（識別碼已對到 `books`）
+    pub setlist: Setlist,
 }
 
 impl Library {
@@ -108,7 +112,8 @@ impl Library {
             .collect::<Vec<_>>();
         let progress =
             books.iter().filter_map(|book| Some((book.id.clone(), Progress::load(&paths.data, &book.id)?))).collect();
-        Self { root: paths.books.clone(), fields: catalog.fields, books, progress }
+        let setlist = Setlist::load(&paths.data).resolved(&books);
+        Self { root: paths.books.clone(), fields: catalog.fields, books, progress, setlist }
     }
 
     #[must_use]
