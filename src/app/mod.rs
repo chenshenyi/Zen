@@ -192,7 +192,11 @@ impl<P: Platform> App<P> {
                 }
             }
             // 手寫模式完全不理觸控；平常筆剛用過時也不理（手掌）
-            Input::Touch { time, .. } if self.context.handwriting || time < self.palm_until => return,
+            Input::Touch { time, .. } if self.context.handwriting || time < self.palm_until => {
+                // 丟掉的可能是「抬起」：追到一半的手指一起忘掉，不然之後的觸控都會被當成第二根手指
+                self.recognizer = Recognizer::default();
+                return;
+            }
             // 手寫模式中按翻頁鍵：結束手寫模式，不翻頁（電源鍵、皮套照常休眠，休眠也會結束手寫模式）
             Input::Button { button: Button::Forward | Button::Backward, pressed, .. } if self.context.handwriting => {
                 if !pressed {
@@ -215,7 +219,8 @@ impl<P: Platform> App<P> {
             self.last_tap = Some(time);
         }
         if let Gesture::Button { button: Button::Cover, pressed } = gesture {
-            if !pressed {
+            // 皮套按下是闔上、放開是打開（docs/hardware.md）：闔上才休眠，打開時休眠的話觸控與筆都沒反應
+            if pressed {
                 self.suspend();
             }
             return;
