@@ -1,5 +1,5 @@
-//! 顯示調整：文字方向、字級、行高、段距、留白（會重排的書才有）與翻幾頁全畫面重刷。
-//! 只有兩個值的（文字方向）是左右兩格的切換，點哪格選哪個；其他按加減在固定的幾個值之間換。
+//! 顯示調整：文字方向、字級、行高、段距、留白、文字灰階（會重排的書才有）與翻幾頁全畫面重刷。
+//! 只有兩個值的（文字方向、文字灰階）是左右兩格的切換，點哪格選哪個；其他按加減在固定的幾個值之間換。
 //! 放在畫面下方，改了立刻重畫底下的頁面，關閉時才存設定。
 
 use crate::app::{Action, Command, Context, Refresh, Screen};
@@ -25,6 +25,7 @@ enum Row {
     LineHeight,
     ParagraphSpacing,
     Margin,
+    Gray,
     Refresh,
 }
 
@@ -50,13 +51,14 @@ impl Row {
             Self::LineHeight => "行高",
             Self::ParagraphSpacing => "段距",
             Self::Margin => "留白",
+            Self::Gray => "文字灰階",
             Self::Refresh => "全畫面重刷",
         }
     }
 
     const fn count(self) -> usize {
         match self {
-            Self::Direction => 2,
+            Self::Direction | Self::Gray => 2,
             Self::FontSize => FONT_SIZES.len(),
             Self::LineHeight => LINE_HEIGHTS.len(),
             Self::ParagraphSpacing => PARAGRAPH_SPACINGS.len(),
@@ -69,6 +71,7 @@ impl Row {
     fn position(self, settings: &Settings) -> usize {
         match self {
             Self::Direction => usize::from(settings.vertical),
+            Self::Gray => usize::from(settings.mono_text),
             Self::FontSize => nearest(FONT_SIZES.into_iter(), settings.font_size),
             Self::LineHeight => nearest(LINE_HEIGHTS.into_iter(), settings.line_height),
             Self::ParagraphSpacing => nearest(PARAGRAPH_SPACINGS.into_iter(), settings.paragraph_spacing),
@@ -84,6 +87,7 @@ impl Row {
     fn set(self, settings: &mut Settings, position: usize) {
         match self {
             Self::Direction => settings.vertical = position > 0,
+            Self::Gray => settings.mono_text = position > 0,
             Self::FontSize => settings.font_size = FONT_SIZES.get(position).copied().unwrap_or(settings.font_size),
             Self::LineHeight => {
                 settings.line_height = LINE_HEIGHTS.get(position).copied().unwrap_or(settings.line_height);
@@ -104,6 +108,7 @@ impl Row {
     const fn choices(self) -> Option<[&'static str; 2]> {
         match self {
             Self::Direction => Some(["橫排", "直排"]),
+            Self::Gray => Some(["16 階", "黑白"]),
             Self::FontSize | Self::LineHeight | Self::ParagraphSpacing | Self::Margin | Self::Refresh => None,
         }
     }
@@ -111,6 +116,7 @@ impl Row {
     fn shown(self, settings: &Settings) -> String {
         match self {
             Self::Direction => if settings.vertical { "直排" } else { "橫排" }.to_owned(),
+            Self::Gray => if settings.mono_text { "黑白" } else { "16 階" }.to_owned(),
             Self::FontSize => round(settings.font_size).to_string(),
             Self::LineHeight => format!("{:.1}", settings.line_height),
             Self::ParagraphSpacing if settings.paragraph_spacing <= 0.0 => "無".to_owned(),
@@ -143,7 +149,15 @@ impl DisplayDialog {
     #[must_use]
     pub fn new(reflows: bool) -> Self {
         let rows = if reflows {
-            vec![Row::Direction, Row::FontSize, Row::LineHeight, Row::ParagraphSpacing, Row::Margin, Row::Refresh]
+            vec![
+                Row::Direction,
+                Row::FontSize,
+                Row::LineHeight,
+                Row::ParagraphSpacing,
+                Row::Margin,
+                Row::Gray,
+                Row::Refresh,
+            ]
         } else {
             vec![Row::Refresh]
         };

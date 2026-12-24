@@ -93,6 +93,13 @@ impl Canvas {
         }
     }
 
+    /// 整張變成黑白：比 `below` 深的是黑，其他是白
+    pub fn threshold(&mut self, below: u8) {
+        for pixel in &mut self.pixels {
+            *pixel = if *pixel < below { 0 } else { u8::MAX };
+        }
+    }
+
     /// 反白（深淺互換）
     pub fn invert(&mut self, rect: Rect) {
         let Some((left, top, right, bottom)) = self.clip(rect) else { return };

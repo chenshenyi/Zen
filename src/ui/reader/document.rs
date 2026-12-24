@@ -68,6 +68,11 @@ pub trait Document: fmt::Debug {
         false
     }
 
+    /// 目前這頁只有文字與線條，改成黑白不會少掉內容
+    fn monochrome(&self) -> bool {
+        false
+    }
+
     /// 能不能用手寫筆寫（筆一碰就進入手寫模式）
     /// 有還沒寫進檔案的筆跡
     fn unsaved(&self) -> bool {
