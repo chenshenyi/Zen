@@ -218,8 +218,8 @@ fn a_setlist_turns_from_one_piece_into_the_next_within_a_concert() {
     let split = r#"{"version": 2, "concerts": [{"name": "一", "sections": [
             {"name": "上", "books": [{"id": "", "file": "甲.pdf"}]},
             {"name": "下", "books": [{"id": "", "file": "乙.pdf"}]}]}]}"#;
-    // 場次標題 110 像素、分節時再加節標題 80 像素，下面第一首
-    for (list, tap, power_saving) in [(flat, 320, false), (flat, 320, true), (split, 400, false)] {
+    // 先點第一場（列表第一列），再點第一首；分節時上面多一列 80 像素的節標題
+    for (list, tap, power_saving) in [(flat, 217, false), (flat, 217, true), (split, 297, false)] {
         let temporary = tempfile::tempdir().unwrap();
         let root = temporary.path();
         let paths = Paths::under(root);
@@ -239,7 +239,7 @@ fn a_setlist_turns_from_one_piece_into_the_next_within_a_concert() {
             library.progress.get(&book.id).and_then(|progress| progress.position)
         };
         let page = |page| Some(Position::Page { page });
-        run(&mut app, &format!("tap 700 {tap}\npress forward\npress forward\n"), root).unwrap();
+        run(&mut app, &format!("tap 700 217\ntap 700 {tap}\npress forward\npress forward\n"), root).unwrap();
         assert_eq!(at(&app, "乙.pdf"), page(0), "接到下一首的第一頁");
         run(&mut app, "press forward\npress forward\npress forward\n", root).unwrap();
         assert_eq!(at(&app, "乙.pdf"), page(2), "場次的最後一頁停住");
@@ -248,4 +248,28 @@ fn a_setlist_turns_from_one_piece_into_the_next_within_a_concert() {
         run(&mut app, "press backward\npress backward\npress forward\n", root).unwrap();
         assert_eq!(at(&app, "甲.pdf"), page(1), "場次的第一頁停住");
     }
+}
+
+/// 演出清單先列演出；點進去看那一場，返回鈕回到列表，沒有曲子的場次也進得去
+#[test]
+fn a_setlist_lists_concerts_before_their_pieces() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let paths = Paths::under(root);
+    paths.create();
+    fs::write(paths.books.join("甲.pdf"), pdf::sample(2)).unwrap();
+    let list = r#"{"version": 1, "sections": [{"name": "空", "books": []},
+        {"name": "二", "books": [{"id": "", "file": "甲.pdf"}]}]}"#;
+    fs::write(paths.data.join("setlist.json"), list).unwrap();
+    Settings { view: View::Setlist, ..Settings::default() }.save(&paths.config).unwrap();
+    let font = Font::load(Path::new("assets/fonts/Iansui-Regular.ttf")).unwrap();
+    let simulator = Simulator::default();
+    let context = Context::load(Paths::under(root), font, simulator.unix_time());
+    let mut app = App::new(simulator, context, Box::new(Home::default()));
+    let opened = |shown: &App<Simulator>| shown.context().library.progress.len();
+    // 進空的場次點第一列：沒有東西可開；返回後進第二場打開曲子
+    run(&mut app, "tap 700 217\ntap 700 217\n", root).unwrap();
+    assert_eq!(opened(&app), 0);
+    run(&mut app, "tap 66 66\ntap 700 387\ntap 700 217\npress forward\n", root).unwrap();
+    assert_eq!(opened(&app), 1, "第二場的曲子打開了");
 }
