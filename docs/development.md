@@ -118,7 +118,7 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 **省電**：閒著時不定時醒來。主迴圈等輸入，最久等到 `App::next_wake`（該關前光、該自動休眠或該寫檔的時候，取早的），醒來呼叫 `App::tick`（不重畫）；
 狀態列的時鐘與電量不主動重畫，畫面因為別的原因重畫時才跟著換（`App::redraw` 每次讀時間與電量），書庫開著不動也不會每分鐘醒來；
 觸控執行緒只在筆抬起、等著看會不會接回的 0.1 秒內定時醒來，其他時候阻塞在 `poll`；按鍵執行緒阻塞在 `read`；
-不偵測 USB 線（連線只從主選單進入），沒有看線的執行緒。啟動時只留第一個核心（`power::offline_other_cores`），手寫模式才打開第二個、結束時關回去。
+不偵測 USB 線（連線只從主選單進入），沒有看線的執行緒。啟動時只留第一個核心（`power::offline_other_cores`），手寫模式才打開第二個、結束時關回去。CPU governor 用 `powersave`，手寫模式除外（[hardware.md](hardware.md)「手寫模式」）。
 編譯照 Sage 的 Cortex-A7（`.cargo/config.toml`、`packaging/build.sh` 的 `target-cpu=cortex-a7`：硬體整數除法、VFPv4），一個編譯單元、fat LTO。
 
 **寫檔延後**：閱讀進度與筆跡改了先記在記憶體（書庫馬上看得到），等停手 5 秒（`PERSIST_AFTER`）、休眠、離開 Zen

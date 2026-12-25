@@ -16,6 +16,10 @@ const STATE_EXTENDED: &str = "/sys/power/state-extended";
 const STATE: &str = "/sys/power/state";
 const CPUS: &str = "/sys/devices/system/cpu";
 const SECOND_CORE: &str = "/sys/devices/system/cpu/cpu1/online";
+const GOVERNOR: &str = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor";
+const AVAILABLE_GOVERNORS: &str = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors";
+/// 固定在最低頻率的 governor
+pub const POWERSAVE: &str = "powersave";
 /// RTC 的鬧鐘：寫「+秒數」設定、寫 0 取消；響了會把機器從休眠叫醒
 const WAKE_ALARM: &str = "/sys/class/rtc/rtc0/wakealarm";
 
@@ -149,6 +153,18 @@ pub fn enter_standby() -> io::Result<()> {
 pub fn finish_suspend(light: Light) {
     write(STATE_EXTENDED, "0");
     set_light(light);
+}
+
+/// 核心有 `powersave` 時回傳目前的 governor（要切回去用的）；沒有或讀不到時 `None`，不去動它
+#[must_use]
+pub fn governor_before_powersave() -> Option<String> {
+    let available = fs::read_to_string(AVAILABLE_GOVERNORS).ok()?;
+    available.split_whitespace().any(|name| name == POWERSAVE).then_some(())?;
+    fs::read_to_string(GOVERNOR).ok().map(|name| name.trim().to_owned())
+}
+
+pub fn set_governor(name: &str) {
+    write(GOVERNOR, name);
 }
 
 /// 只留第一個核心：其他核心（`cpu1` 以後有 `online` 的）在線上的都關掉。啟動時呼叫；回到 Kobo 原本的系統後由 Nickel 自己管核心

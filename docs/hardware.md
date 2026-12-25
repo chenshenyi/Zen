@@ -59,6 +59,9 @@ Zen 只支援 Kobo Sage（產品代號 `cadmus`、型號 383）。這份文件�
   結束手寫模式時（是 Zen 打開的才）寫 `0` 關回去，閒著時少一個核心耗電。
 - 核心：Sage 是 Allwinner B300（4 個 Cortex-A7，1.8 GHz）。Zen 啟動時把 `cpu1` 以後在線上的核心都關掉（寫 `0` 到 `cpuN/online`），
   平常只用一個核心；回到 Nickel 後由 Nickel 自己開關核心（社群說 Nickel 大多時候也只開一個）。
+- CPU governor：`/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor`，可用的列在同目錄的 `scaling_available_governors`。
+  有 `powersave`（固定最低頻率）時 Zen 啟動就切過去，手寫模式中切回啟動時的 governor；Zen 結束（包含當掉）由 `zen.sh` 還原。
+  **還沒在實機確認**：可用的 governor、第二個核心是否跟著第一個、翻頁變慢多少、實際省不省電。
 - Zen 的做法（`device::kobo`）：進入手寫模式時打開，結束、休眠、離開時關掉；手寫模式中灰階更新不等完成，免得卡住下一筆。
 
 ## 找輸入裝置

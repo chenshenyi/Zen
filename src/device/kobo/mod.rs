@@ -53,6 +53,8 @@ pub struct Kobo {
     handwriting: bool,
     /// 第二個核心是進入手寫模式時打開的（結束時關回去）
     opened_core: bool,
+    /// 啟動時的 CPU governor，手寫模式時切回去；`None` 是沒有 `powersave` 可用。離開 Zen 後由 `zen.sh` 還原
+    governor: Option<String>,
 }
 
 /// 秒數的整數部分（負的、不是數字的當成 0）
@@ -75,6 +77,10 @@ impl Kobo {
         input::spawn(&sender, &rotation, (signed(display.width), signed(display.height)));
         // 平常只用一個核心，手寫模式才打開第二個（`set_handwriting`）
         power::offline_other_cores();
+        let governor = power::governor_before_powersave();
+        if governor.is_some() {
+            power::set_governor(power::POWERSAVE);
+        }
         Ok(Self {
             display,
             rotation,
@@ -83,6 +89,7 @@ impl Kobo {
             pending: None,
             handwriting: false,
             opened_core: false,
+            governor,
         })
     }
 
@@ -154,6 +161,10 @@ impl Platform for Kobo {
             return;
         }
         if on {
+            // 手寫模式的驅動很吃處理器，不能鎖在最低頻率
+            if let Some(governor) = &self.governor {
+                power::set_governor(governor);
+            }
             self.opened_core = power::online_second_core();
         }
         self.display.set_handwriting(on);
@@ -161,6 +172,9 @@ impl Platform for Kobo {
         // 驅動在手寫模式關掉後才不需要第二個核心
         if !on && mem::take(&mut self.opened_core) {
             power::offline_second_core();
+        }
+        if !on && self.governor.is_some() {
+            power::set_governor(power::POWERSAVE);
         }
     }
 
