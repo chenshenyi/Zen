@@ -40,6 +40,7 @@ pub enum Icon {
     Jump,
     Flip,
     Battery,
+    Lock,
 }
 
 impl Icon {
@@ -68,6 +69,7 @@ impl Icon {
             Self::Jump => include_str!("../../../assets/icons/jump.svg"),
             Self::Flip => include_str!("../../../assets/icons/flip.svg"),
             Self::Battery => include_str!("../../../assets/icons/battery.svg"),
+            Self::Lock => include_str!("../../../assets/icons/lock.svg"),
         }
     }
 }

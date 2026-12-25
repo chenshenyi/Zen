@@ -20,6 +20,8 @@ pub struct Context {
     pub now: u64,
     /// 手寫模式：只收手寫筆，觸控完全不理，按翻頁鍵結束（App 管）
     pub handwriting: bool,
+    /// 觸控鎖定：觸控與手寫筆都不理，翻頁鍵照常，短按電源鍵解除（App 管）
+    pub touch_locked: bool,
 }
 
 impl Context {
@@ -39,6 +41,7 @@ impl Context {
             status: Status::default(),
             now,
             handwriting: false,
+            touch_locked: false,
         }
     }
 

@@ -85,6 +85,8 @@ impl<P: Platform> App<P> {
     /// 睡到 `power-off-after` 都沒人叫醒就結束、關機（`Outcome::PowerOff`）
     pub(super) fn suspend(&mut self) {
         self.persist();
+        // 睡著（皮套闔上、自動休眠）就解除鎖定：醒來馬上能用
+        self.context.touch_locked = false;
         if self.context.handwriting {
             self.context.handwriting = false;
             self.platform.set_handwriting(false);

@@ -297,6 +297,7 @@ impl Screen for Home {
             | Action::Exit
             | Action::Reboot
             | Action::ShareUsb
+            | Action::LockTouch
             | Action::TogglePowerSaving
             | Action::ShowContents
             | Action::GoToEntry(_)

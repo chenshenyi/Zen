@@ -1,11 +1,13 @@
 //! App 的定時工作：沒操作一段時間先關前光、再自動休眠、沒有輸入時什麼時候醒來。
 
+use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
 use super::{App, Context, Outcome, Platform};
 use crate::base::geometry::Point;
 use crate::data::paths::Paths;
+use crate::document::pdf;
 use crate::input::Button;
 use crate::input::{Input, Phase};
 use crate::render::text::Font;
@@ -127,6 +129,65 @@ fn a_lift_dropped_by_the_palm_guard_does_not_block_later_touches() {
     finger(&mut app, 2, Phase::Down, MENU);
     finger(&mut app, 2, Phase::Up, MENU);
     assert_eq!(app.stack.len(), 2, "點得開主選單");
+}
+
+/// 打開合成的 PDF、叫出上方列、點鎖頭
+fn locked(root: &Path) -> App<Simulator> {
+    let library = Paths::under(root).books;
+    fs::create_dir_all(&library).unwrap();
+    fs::write(library.join("講義.pdf"), pdf::sample(3)).unwrap();
+    let mut app = started(root, 10);
+    run(&mut app, "tap 700 200\ntap 700 1000\ntap 1242 66\n", root).unwrap();
+    assert!(app.context.touch_locked);
+    app
+}
+
+#[test]
+fn a_locked_screen_ignores_touch_and_pen_but_not_page_buttons() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let mut app = locked(root);
+    app.platform_mut().presents.clear();
+    run(&mut app, "tap 1300 1000\ntap 700 1000\nswipe 1200 900 200 900\ndraw 400 600 900 700\n", root).unwrap();
+    assert_eq!(app.platform().presents.len(), 0, "畫面完全沒動");
+    assert!(!app.context.handwriting, "筆不會進入手寫模式");
+    run(&mut app, "press forward\n", root).unwrap();
+    assert_eq!(app.platform().presents.len(), 1, "翻頁鍵照常");
+    assert!(app.context.touch_locked);
+}
+
+#[test]
+fn a_short_power_press_unlocks_instead_of_sleeping() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let mut app = locked(root);
+    run(&mut app, "press power\n", root).unwrap();
+    assert!(!app.context.touch_locked);
+    assert_eq!(app.platform().suspended, 0, "這一下只解鎖");
+    run(&mut app, "tap 1300 1000\nwait 1\npress power\n", root).unwrap();
+    assert_eq!(app.platform().suspended, 1, "解鎖後照常休眠");
+}
+
+#[test]
+fn falling_asleep_unlocks_and_a_resting_palm_does_not_keep_it_awake() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let mut app = locked(root);
+    run(&mut app, "wait 590\ntap 700 1000\nwait 20\n", root).unwrap();
+    assert_eq!(app.platform().suspended, 1, "鎖定中的觸控不算操作");
+    assert!(!app.context.touch_locked);
+}
+
+#[test]
+fn a_palm_that_never_stops_moving_still_lets_it_sleep() {
+    let temporary = tempfile::tempdir().unwrap();
+    let mut app = locked(temporary.path());
+    for _ in 0..1300 {
+        app.platform_mut().elapsed += 0.5;
+        let time = app.platform().elapsed;
+        app.inputs([Input::Touch { id: 1, phase: Phase::Move, point: Point::new(700, 1000), time }]);
+    }
+    assert_eq!(app.platform().suspended, 1);
 }
 
 #[test]

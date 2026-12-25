@@ -54,6 +54,8 @@ const TOP_MARGIN: i32 = 72;
 const MARKING_TITLE: &str = "翻到要跳去的地方";
 /// 手寫模式時頁尾左邊的提示
 const HANDWRITING_HINT: &str = "手寫模式：觸控關閉，按翻頁鍵結束";
+/// 觸控鎖定時頁尾左邊的提示
+const LOCKED_HINT: &str = "觸控已鎖定，按電源鍵解除";
 
 #[derive(Debug)]
 pub struct Reader {
@@ -226,6 +228,10 @@ impl Reader {
                 self.save(context);
                 vec![Command::Redraw(Refresh::Partial)]
             }
+            Target::Lock => {
+                self.chrome = false;
+                vec![Command::Act(Action::LockTouch)]
+            }
             Target::Display => {
                 self.chrome = false;
                 vec![Command::Act(Action::ShowDisplay)]
@@ -255,8 +261,10 @@ impl Reader {
         let right = format!("{}　{}%", self.document.location(), round(percent.floor()));
         let width = label(canvas, &context.font, &right, footer, (SMALL_SIZE, GRAY, Align::Right));
         let left = footer.split_right(width + margin).0;
-        if context.handwriting {
-            label(canvas, &context.font, HANDWRITING_HINT, left, (SMALL_SIZE, BLACK, Align::Left));
+        let hint =
+            if context.handwriting { Some(HANDWRITING_HINT) } else { context.touch_locked.then_some(LOCKED_HINT) };
+        if let Some(hint) = hint {
+            label(canvas, &context.font, hint, left, (SMALL_SIZE, BLACK, Align::Left));
             return;
         }
         let row = button_row(Rect::new(left.left, self.screen.bottom - FOOTER, left.right, self.screen.bottom), FOOTER);
@@ -302,7 +310,7 @@ impl Screen for Reader {
         }
         if self.chrome {
             let bookmark = if self.bookmarked(context).is_some() { Icon::BookmarkFilled } else { Icon::Bookmark };
-            let buttons = vec![(bookmark, Target::Bookmark)];
+            let buttons = vec![(Icon::Lock, Target::Lock), (bookmark, Target::Bookmark)];
             let marking = self.marking.is_some();
             let (title, buttons) = if marking { (MARKING_TITLE, Vec::new()) } else { (self.title.as_str(), buttons) };
             let bar = self.screen.split_top(BAR_HEIGHT).0;
@@ -431,6 +439,7 @@ impl Screen for Reader {
             | Action::Exit
             | Action::Reboot
             | Action::ShareUsb
+            | Action::LockTouch
             | Action::TogglePowerSaving => Vec::new(),
         }
     }
