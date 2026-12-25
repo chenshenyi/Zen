@@ -171,10 +171,18 @@ impl<P: Platform> App<P> {
             self.send(rect, mode);
             self.shown.copy_rect(&self.canvas, rect);
         }
+        // 鎖定中手掌一直磨著螢幕時事件不斷，事件迴圈輪不到 `tick`：時間到了在這裡做
+        if self.context.touch_locked && self.outcome.is_none() && self.idle_wait(self.platform.now()) <= 0.0 {
+            self.tick();
+        }
     }
 
     /// 送進一個原始輸入事件
     pub fn input(&mut self, input: Input) {
+        // 鎖定中的觸控與筆當作沒發生：不算有在操作，手掌壓著也照樣關燈、休眠
+        if self.context.touch_locked && matches!(input, Input::Touch { .. } | Input::Pen { .. }) {
+            return;
+        }
         self.last_input = self.platform.now();
         self.asleep_since = None;
         self.dozing.reset();
@@ -238,7 +246,7 @@ impl<P: Platform> App<P> {
         }
     }
 
-    /// 電源鍵：短按放開時休眠，按住 `EXIT_HOLD` 以上放開時離開
+    /// 電源鍵：短按放開時休眠（觸控鎖定中是解除鎖定），按住 `EXIT_HOLD` 以上放開時離開
     fn power(&mut self, pressed: bool, time: Seconds) {
         if pressed {
             self.power_since = Some(time);
@@ -247,6 +255,9 @@ impl<P: Platform> App<P> {
         let held = self.power_since.take().map_or(0.0, |since| time - since);
         if held >= EXIT_HOLD {
             self.finish(Outcome::Exit);
+        } else if self.context.touch_locked {
+            self.context.touch_locked = false;
+            self.redraw(Refresh::Partial);
         } else {
             self.suspend();
         }

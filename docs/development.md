@@ -108,6 +108,8 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 
 **省電模式**（`power-saving`）：`Document::prepare` 直接返回，PDF 不送背景畫頁、EPUB 不排前後章（離目前超過一段的排版照樣丟掉）。
 
+**觸控鎖定**（`Context::touch_locked`）：`App::input` 一開始就丟掉觸控與筆（不算操作，照樣關燈、休眠），短按電源鍵解除、不休眠；`App::suspend` 也會解除。
+
 **耗電**：電子紙更新與 CPU 醒來最耗電。`App` 記下醒著時做了多少事（`app/power/activity.rs`：定時醒來、輸入、重畫、各種螢幕更新的次數與面積、
 螢幕更新後的預先準備），休眠、離開時那段留在 `App::previous_activity`；只計數。
 在 Mac 上用操作腳本的 `idle 秒` 看閒著時執行迴圈會醒來做什麼，例如閱讀時停在一頁不動、書庫開著不動。

@@ -7,6 +7,8 @@ use crate::render::icons::Icon;
 pub(super) enum Target {
     Back,
     Bookmark,
+    /// 鎖住觸控與手寫筆
+    Lock,
     Progress,
     Contents,
     Bookmarks,

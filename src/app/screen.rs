@@ -31,6 +31,8 @@ pub enum Action {
     Flip,
     ShowLight,
     Light(Light),
+    /// 閱讀中：鎖住觸控與手寫筆
+    LockTouch,
     SaveSettings,
     /// 打開書（識別碼）
     Open(String),
