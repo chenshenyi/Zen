@@ -211,17 +211,21 @@ fn black_and_white_text_turns_pages_with_fast_updates() {
 
 /// 演出清單：從第一頁打開，翻過頭尾接同一場的前後曲，到場次的頭尾停住
 #[test]
-fn a_setlist_turns_from_one_piece_into_the_next_within_a_section() {
-    for power_saving in [false, true] {
+fn a_setlist_turns_from_one_piece_into_the_next_within_a_concert() {
+    let flat = r#"{"version": 1, "sections": [
+            {"name": "一", "books": [{"id": "", "file": "甲.pdf"}, {"id": "", "file": "乙.pdf"}]},
+            {"name": "二", "books": [{"id": "", "file": "甲.pdf"}]}]}"#;
+    let split = r#"{"version": 2, "concerts": [{"name": "一", "sections": [
+            {"name": "上", "books": [{"id": "", "file": "甲.pdf"}]},
+            {"name": "下", "books": [{"id": "", "file": "乙.pdf"}]}]}]}"#;
+    // 場次標題 110 像素、分節時再加節標題 80 像素，下面第一首
+    for (list, tap, power_saving) in [(flat, 320, false), (flat, 320, true), (split, 400, false)] {
         let temporary = tempfile::tempdir().unwrap();
         let root = temporary.path();
         let paths = Paths::under(root);
         paths.create();
         fs::write(paths.books.join("甲.pdf"), pdf::sample(2)).unwrap();
         fs::write(paths.books.join("乙.pdf"), pdf::sample(3)).unwrap();
-        let list = r#"{"version": 1, "sections": [
-            {"name": "一", "books": [{"id": "", "file": "甲.pdf"}, {"id": "", "file": "乙.pdf"}]},
-            {"name": "二", "books": [{"id": "", "file": "甲.pdf"}]}]}"#;
         fs::write(paths.data.join("setlist.json"), list).unwrap();
         let settings = Settings { view: View::Setlist, power_saving, ..Settings::default() };
         settings.save(&paths.config).unwrap();
@@ -235,8 +239,7 @@ fn a_setlist_turns_from_one_piece_into_the_next_within_a_section() {
             library.progress.get(&book.id).and_then(|progress| progress.position)
         };
         let page = |page| Some(Position::Page { page });
-        // 場次標題 110 像素、下面第一首
-        run(&mut app, "tap 700 320\npress forward\npress forward\n", root).unwrap();
+        run(&mut app, &format!("tap 700 {tap}\npress forward\npress forward\n"), root).unwrap();
         assert_eq!(at(&app, "乙.pdf"), page(0), "接到下一首的第一頁");
         run(&mut app, "press forward\npress forward\npress forward\n", root).unwrap();
         assert_eq!(at(&app, "乙.pdf"), page(2), "場次的最後一頁停住");

@@ -1,4 +1,4 @@
-//! 照演出清單接著讀：翻過這首的最後一頁接下一首的第一頁，往回翻過第一頁接上一首的最後一頁，只在同一個場次裡接。
+//! 照演出清單接著讀：翻過這首的最後一頁接下一首的第一頁，往回翻過第一頁接上一首的最後一頁，只在同一個場次裡接（跨節照接）。
 //! 開清單裡的曲子一律從第一頁開始。快到頭尾時先打開相鄰的那首（省電模式不做）。
 
 use super::document::Document;
@@ -25,13 +25,13 @@ impl Queue {
     }
 }
 
-/// 打開清單裡第 `section` 個場次的第 `index` 首
+/// 打開清單裡第 `concert` 個場次的第 `index` 首（整場連續編號）
 ///
 /// # Errors
 /// 清單裡沒有這首或打不開時回傳原因
-pub fn open_piece(section: usize, index: usize, context: &Context) -> Result<Reader, String> {
-    let found = context.library.setlist.sections.get(section).ok_or("清單裡沒有這個場次")?;
-    let books: Vec<String> = found.books.iter().map(|piece| piece.id.clone()).collect();
+pub fn open_piece(concert: usize, index: usize, context: &Context) -> Result<Reader, String> {
+    let found = context.library.setlist.concerts.get(concert).ok_or("清單裡沒有這個場次")?;
+    let books: Vec<String> = found.pieces().map(|piece| piece.id.clone()).collect();
     let id = books.get(index).ok_or("清單裡沒有這首")?;
     let mut reader = open_with(id, context)?;
     reader.queue = Some(Queue { books, at: index, prepared: None });
