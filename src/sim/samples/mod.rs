@@ -88,7 +88,7 @@ pub fn write_library(root: &Path) -> Result<(), String> {
     write_setlist(&paths, &catalog.books)
 }
 
-/// 兩場演出：講義當樂譜，各排兩首與一首
+/// 兩場演出：講義當樂譜；第一場分兩節
 fn write_setlist(paths: &Paths, books: &[Entry]) -> Result<(), String> {
     let section = |name: &str, titles: &[&str]| setlist::Section {
         name: name.to_owned(),
@@ -98,9 +98,13 @@ fn write_setlist(paths: &Paths, books: &[Entry]) -> Result<(), String> {
             .map(|book| setlist::Piece { id: book.id.clone(), file: book.file.clone() })
             .collect(),
     };
+    let concert = |name: &str, sections| setlist::Concert { name: name.to_owned(), sections };
     let list = setlist::Setlist {
         version: setlist::VERSION,
-        sections: vec![section("第一場", &["統計學入門", "線性代數講義"]), section("第二場", &["程式設計筆記"])],
+        concerts: vec![
+            concert("第一場", vec![section("上半場", &["統計學入門"]), section("下半場", &["線性代數講義"])]),
+            concert("第二場", vec![section("", &["程式設計筆記"])]),
+        ],
     };
     let bytes = serde_json::to_vec_pretty(&list).map_err(|error| error.to_string())?;
     write_atomically(&paths.data.join(setlist::FILE_NAME), &bytes)

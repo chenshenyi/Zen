@@ -1,5 +1,5 @@
 //! 書庫首頁：依設定篩選、排序的書單，分頁；上方有篩選、排序與主選單。排序與篩選都可以用自訂欄位。
-//! 主選單可以換成演出清單模式（`setlist`）：照場次與曲序，沒有篩選、排序。
+//! 主選單可以換成演出清單模式（`setlist`）：照場次、節與曲序，沒有篩選、排序。
 
 pub mod filter;
 pub mod rows;
@@ -134,15 +134,16 @@ impl Home {
         self.pages = pages.len().max(1);
         self.listed = self.listed.min(self.pages - 1);
         if let Some(lines) = pages.get(self.listed) {
-            for (row, section, index) in setlist::draw(canvas, context, list, lines) {
-                self.hits.push(row, Target::Piece(section, index));
+            for (row, concert, index) in setlist::draw(canvas, context, list, lines) {
+                self.hits.push(row, Target::Piece(concert, index));
             }
         } else {
             let hint = list.split_top(quotient(list.height(), 3)).1.split_top(BAR_HEIGHT).0;
             label(canvas, &context.font, "演出清單是空的", hint, (BODY_SIZE, BLACK, Align::Center));
         }
-        let pieces: usize = context.library.setlist.sections.iter().map(|section| section.books.len()).sum();
-        let info = format!("{} 場　{pieces} 首", context.library.setlist.sections.len());
+        let concerts = &context.library.setlist.concerts;
+        let pieces: usize = concerts.iter().map(|concert| concert.pieces().count()).sum();
+        let info = format!("{} 場　{pieces} 首", concerts.len());
         pager(
             canvas,
             context,

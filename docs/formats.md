@@ -88,15 +88,21 @@ Zen 寫的設定、進度、筆跡與 `scan.json` 都經 `base::storage::write_a
 
 ```json
 {
-  "version": 1,
-  "sections": [
-    {"name": "第一場", "books": [{"id": "0123456789abcdef", "file": "樂譜/某首.pdf"}]}
+  "version": 2,
+  "concerts": [
+    {"name": "第一場", "sections": [
+      {"name": "上半場", "books": [{"id": "0123456789abcdef", "file": "樂譜/某首.pdf"}]},
+      {"name": "下半場", "books": []}
+    ]}
   ]
 }
 ```
 
-- `version`：目前是 1；比 Zen 認得的新、或格式錯誤時當作空的清單。
-- `sections`：場次，依顯示順序；`books` 依曲序，同一本可以出現多次。
+- `version`：目前是 2；比 Zen 認得的新、或格式錯誤時當作空的清單。
+- `concerts`：場次，依顯示順序；`sections` 是場次裡的節，依順序；節的 `name` 可以是空的。`books` 依曲序，同一本可以出現多次。
+- 第 1 版是 `{"version": 1, "sections": [{"name", "books"}]}`：每個 `sections` 是一個場次，讀進來當作只有一個沒有名稱的節。
+  每場都只有一個沒有名稱的節時，Zen Management 照舊寫第 1 版（Zen 0.1.16 也讀得到）；第 2 版要 Zen 0.1.17 以上。
+- 只有一個沒有名稱的節時首頁不列節標題；多節時沒有名稱的節顯示「第 n 節」。翻頁接曲在同一場裡跨節照接。
 - 每首先用 `id`（識別碼）對書檔，對不到再用 `file`（相對於 `books/`）；都找不到的不列。
 - Zen Management 移除或換掉書檔時要一起改這份清單。
 
