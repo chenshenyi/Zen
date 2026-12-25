@@ -104,6 +104,8 @@ mise run sim -- --root build/sample --out build/out 腳本.txt
 
 **自動休眠**：每次輸入記下時間（`App::last_input`），超過 `light-off-after` 分鐘沒輸入先關前光（`App::dimmed`，不改設定，下一個輸入或醒來時開回來，`app/power/`），超過 `sleep-after` 分鐘就休眠；問要不要連線到電腦時不睡，醒來後重新算。休眠時把時限（`power-off-after` 減掉已經睡的）交給 `Platform::suspend`，回傳 `Woke::Timeout` 就以 `Outcome::PowerOff` 結束；`App::asleep_since` 在使用者叫醒或有輸入時才清掉，一直自己醒來（`Woke::Restless`）、醒著又睡回去都接著算。
 
+**淺睡**（`standby-after`，`app/power/standby.rs`）：停手到時間就呼叫 `Platform::standby`，時限是到關前光或休眠的秒數（裝置用 RTC 鬧鐘叫醒）。`Standby::Refused` 的重試間隔從 2 秒加倍到 60 秒，有輸入才重算；醒來後至少醒著 2 秒，等叫醒它的輸入送到。背景畫頁中（`Screen::busy`）先不睡。模擬器的 `standby` 直接把時間推到時限。
+
 **省電模式**（`power-saving`）：`Document::prepare` 直接返回，PDF 不送背景畫頁、EPUB 不排前後章（離目前超過一段的排版照樣丟掉）。
 
 **耗電**：電子紙更新與 CPU 醒來最耗電。`App` 記下醒著時做了多少事（`app/power/activity.rs`：定時醒來、輸入、重畫、各種螢幕更新的次數與面積、

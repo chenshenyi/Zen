@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use display::Display;
 
-use crate::app::{Platform, Refresh, Status, Woke};
+use crate::app::{Platform, Refresh, Standby, Status, Woke};
 use crate::base::geometry::Rect;
 use crate::base::numeric::signed;
 use crate::data::settings::Light;
@@ -29,6 +29,10 @@ const WAKE_RELEASE: Duration = Duration::from_secs(5);
 const PEN_BATCH: Duration = Duration::from_millis(12);
 /// 一批最多幾個輸入
 const BATCH_LIMIT: usize = 256;
+/// 淺睡前先聽這麼久的輸入：讀取執行緒把剛到的事件送過來、驅動也準備好
+const STANDBY_SETTLE: Duration = Duration::from_millis(100);
+/// 離鬧鐘不到這麼多秒就不淺睡
+const STANDBY_MIN: u64 = 2;
 /// 寫入休眠前先等驅動準備好
 const SETTLE: Duration = Duration::from_secs(2);
 /// 核心拒絕休眠時，隔多久再試
@@ -43,6 +47,8 @@ pub struct Kobo {
     rotation: Arc<AtomicU8>,
     light: Light,
     inputs: Receiver<Input>,
+    /// 淺睡前收到、還沒交給事件迴圈的輸入
+    pending: Option<Input>,
     /// 驅動的手寫模式開著
     handwriting: bool,
     /// 第二個核心是進入手寫模式時打開的（結束時關回去）
@@ -69,7 +75,15 @@ impl Kobo {
         input::spawn(&sender, &rotation, (signed(display.width), signed(display.height)));
         // 平常只用一個核心，手寫模式才打開第二個（`set_handwriting`）
         power::offline_other_cores();
-        Ok(Self { display, rotation, light: Light::default(), inputs, handwriting: false, opened_core: false })
+        Ok(Self {
+            display,
+            rotation,
+            light: Light::default(),
+            inputs,
+            pending: None,
+            handwriting: false,
+            opened_core: false,
+        })
     }
 
     /// 醒來後一小段時間內的輸入都丟掉，回傳其中有沒有使用者叫醒的動作；叫醒的電源鍵還按著就等它放開
@@ -87,7 +101,7 @@ impl Kobo {
 
     /// 等下一個輸入（最多 `timeout`），再收齊已經排隊的；筆在寫時多等 `PEN_BATCH` 湊成一批，一批只送一次螢幕更新
     #[must_use]
-    pub fn next_batch(&self, timeout: Duration) -> Vec<Input> {
+    pub fn next_batch(&mut self, timeout: Duration) -> Vec<Input> {
         let Some(first) = self.next(timeout) else { return Vec::new() };
         let started = Instant::now();
         let mut pen = matches!(first, Input::Pen { .. });
@@ -108,8 +122,8 @@ impl Kobo {
 
     /// 等下一個輸入，最多 `timeout`
     #[must_use]
-    pub fn next(&self, timeout: Duration) -> Option<Input> {
-        self.inputs.recv_timeout(timeout).ok()
+    pub fn next(&mut self, timeout: Duration) -> Option<Input> {
+        self.pending.take().or_else(|| self.inputs.recv_timeout(timeout).ok())
     }
 }
 
@@ -176,6 +190,7 @@ impl Platform for Kobo {
     /// 有時限時用 RTC 的鬧鐘叫醒（`power::set_wake_alarm`），醒來發現過了時限就回傳 `Woke::Timeout`
     fn suspend(&mut self, limit: Option<Seconds>) -> Woke {
         self.set_handwriting(false);
+        self.pending = None;
         while self.inputs.try_recv().is_ok() {}
         power::prepare_suspend(self.light);
         thread::sleep(SETTLE);
@@ -210,5 +225,37 @@ impl Platform for Kobo {
         // 要關機時不開前光
         power::finish_suspend(if woke == Woke::Timeout { Light { on: false, ..self.light } } else { self.light });
         woke
+    }
+
+    fn standby(&mut self, limit: Option<Seconds>) -> Standby {
+        if !power::standby_supported() {
+            return Standby::Unsupported;
+        }
+        // 部分機型接著電源時淺睡會弄壞核心的電源管理；接著電源也不缺電
+        if power::plugged_in() {
+            return Standby::Refused;
+        }
+        let seconds = limit.map(whole_seconds);
+        if seconds.is_some_and(|seconds| seconds < STANDBY_MIN) {
+            return Standby::Skipped;
+        }
+        if seconds.is_some_and(|seconds| power::arm_wake_alarm(seconds).is_err()) {
+            return Standby::Refused;
+        }
+        // 聽完緊接著就睡，中間漏掉輸入的空檔最小
+        if self.pending.is_none() {
+            self.pending = self.inputs.recv_timeout(STANDBY_SETTLE).ok();
+        }
+        let result = if self.pending.is_some() {
+            Standby::Skipped
+        } else if power::enter_standby().is_ok() {
+            Standby::Slept
+        } else {
+            Standby::Refused
+        };
+        if seconds.is_some() {
+            power::set_wake_alarm(None);
+        }
+        result
     }
 }

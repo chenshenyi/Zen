@@ -27,6 +27,19 @@ pub enum Woke {
     Timeout,
 }
 
+/// 淺睡（`Platform::standby`）的結果
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standby {
+    /// 睡過、醒來了（使用者的輸入、鬧鐘或其他喚醒事件；輸入照常由事件迴圈收到）
+    Slept,
+    /// 這次沒睡：剛好有輸入進來，或離鬧鐘太近不值得睡
+    Skipped,
+    /// 現在睡不了（接著電源、鬧鐘設不了、核心拒絕）：隔久一點再試
+    Refused,
+    /// 這台機器沒有淺睡
+    Unsupported,
+}
+
 pub trait Platform {
     /// 目前方向下的畫面寬高
     fn size(&self) -> (usize, usize);
@@ -42,6 +55,11 @@ pub trait Platform {
     fn now(&self) -> Seconds;
     /// 休眠，喚醒後才返回；`limit` 秒（真實時間）還沒人叫醒就醒來、回傳 `Woke::Timeout`
     fn suspend(&mut self, limit: Option<Seconds>) -> Woke;
+    /// 淺睡：畫面與前光不動、輸入裝置醒著，任何輸入都叫得醒。`limit` 秒後用鬧鐘叫醒。
+    /// 叫醒的那個輸入不丟掉
+    fn standby(&mut self, _limit: Option<Seconds>) -> Standby {
+        Standby::Unsupported
+    }
     /// 手寫模式：螢幕驅動改用手寫的快速更新（只對黑白快速模式有效）
     fn set_handwriting(&mut self, _on: bool) {}
 }
