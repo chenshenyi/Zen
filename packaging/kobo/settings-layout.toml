@@ -215,7 +215,7 @@ options = [
 [[section.item]]
 key = "standby-after"
 label = "停手時淺睡"
-help = "停手幾秒就讓晶片睡，一碰就醒，比較省電（試驗中：有時翻頁後畫面沒更新）"
+help = "停手幾秒就讓晶片睡，一碰就醒，比較省電（偶爾翻頁後畫面沒更新，再翻一次即可）"
 control = "select"
 options = [
     { value = 0, label = "關" },
