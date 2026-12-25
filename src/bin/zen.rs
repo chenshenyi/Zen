@@ -38,8 +38,11 @@ fn run() -> Result<(), String> {
         if let Some(outcome) = app.outcome() {
             break outcome;
         }
-        // 沒有輸入時只在時鐘換分鐘或該休眠時醒來（`App::next_wake`）
-        let batch = app.platform().next_batch(app.next_wait());
+        // 沒有輸入時只在該淺睡、關前光、休眠或寫檔時醒來（`App::next_wake`）
+        let batch = {
+            let wait = app.next_wait();
+            app.platform_mut().next_batch(wait)
+        };
         if batch.is_empty() {
             app.tick();
         } else {

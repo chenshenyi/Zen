@@ -73,6 +73,12 @@ impl Reader {
         self.turned(context)
     }
 
+    /// 先打開的相鄰曲子還在背景畫頁
+    pub(super) fn queue_busy(&mut self) -> bool {
+        let prepared = self.queue.as_mut().and_then(|queue| queue.prepared.as_mut());
+        prepared.is_some_and(|(_, _, document)| document.busy())
+    }
+
     /// 快到這首的頭尾時先打開相鄰的那首，停在會接到的那一頁
     pub(super) fn prepare_neighbour(&mut self, context: &Context) {
         if context.settings.power_saving {

@@ -213,6 +213,19 @@ options = [
 ]
 
 [[section.item]]
+key = "standby-after"
+label = "停手時淺睡"
+help = "停手幾秒就讓晶片睡，一碰就醒，比較省電（試驗中：有時翻頁後畫面沒更新）"
+control = "select"
+options = [
+    { value = 0, label = "關" },
+    { value = 2, label = "2 秒" },
+    { value = 4, label = "4 秒" },
+    { value = 10, label = "10 秒" },
+    { value = 30, label = "30 秒" },
+]
+
+[[section.item]]
 key = "power-off-after"
 label = "自動關機"
 help = "休眠後一直沒人叫醒就關機，按住電源鍵開機"

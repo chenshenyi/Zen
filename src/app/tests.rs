@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use super::{App, Context, Outcome, Platform};
+use super::{App, Context, Outcome, Platform, Standby};
 use crate::base::geometry::Point;
 use crate::data::paths::Paths;
 use crate::input::Button;
@@ -141,4 +141,98 @@ fn it_sleeps_when_the_cover_closes_not_when_it_opens() {
     assert_eq!(app.platform().suspended, 0, "打開皮套不休眠");
     cover(&mut app, true);
     assert_eq!(app.platform().suspended, 1, "闔上就休眠");
+}
+
+/// 時間到了才呼叫 `tick`（跟裝置的事件迴圈一樣），回傳那時的經過秒數
+fn next_tick(app: &mut App<Simulator>) -> f64 {
+    let wait = app.next_wake();
+    app.platform_mut().elapsed += wait;
+    let at = app.platform().elapsed;
+    app.tick();
+    at
+}
+
+fn dozing(root: &Path, standby_after: u32) -> App<Simulator> {
+    let mut app = started(root, 10);
+    app.context.settings.standby_after = standby_after;
+    app
+}
+
+#[test]
+fn standby_is_off_unless_set() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let mut app = dozing(root, 0);
+    run(&mut app, "wait 700\n", root).unwrap();
+    assert_eq!(app.platform().dozes.len(), 0);
+}
+
+#[test]
+fn it_dozes_after_a_pause_with_an_alarm_for_the_next_stage() {
+    let temporary = tempfile::tempdir().unwrap();
+    let mut app = dozing(temporary.path(), 4);
+    app.context.settings.light_off_after = 3;
+    let start = app.platform().elapsed;
+    assert!((next_tick(&mut app) - start - 4.0).abs() < 0.1, "停手四秒");
+    assert_eq!(app.platform().dozes.len(), 1);
+    let limit = app.platform().dozes[0].unwrap();
+    assert!((limit - 176.0).abs() < 0.1, "鬧鐘響在該關前光的時候：{limit}");
+    assert_eq!(app.platform().suspended, 0);
+    next_tick(&mut app);
+    assert!(!app.platform().light.on, "鬧鐘響了照樣關前光");
+    next_tick(&mut app);
+    let next = app.platform().dozes[1].unwrap();
+    assert!(next < 420.0 && next > 410.0, "下一個鬧鐘是休眠：{next}");
+    next_tick(&mut app);
+    assert_eq!(app.platform().suspended, 1, "十分鐘照樣休眠");
+}
+
+#[test]
+fn input_starts_the_pause_again_and_is_handled() {
+    let temporary = tempfile::tempdir().unwrap();
+    let mut app = dozing(temporary.path(), 4);
+    next_tick(&mut app);
+    finger(&mut app, 1, Phase::Down, MENU);
+    finger(&mut app, 1, Phase::Up, MENU);
+    assert_eq!(app.stack.len(), 2, "叫醒的那一下照常處理");
+    assert!((app.next_wake() - 4.0).abs() < 0.1, "從這次輸入重新算：{}", app.next_wake());
+}
+
+#[test]
+fn refusals_back_off_until_the_next_input() {
+    let temporary = tempfile::tempdir().unwrap();
+    let mut app = dozing(temporary.path(), 4);
+    app.platform_mut().standby = Standby::Refused;
+    next_tick(&mut app);
+    for expected in [2.0, 4.0, 8.0, 16.0, 32.0, 60.0, 60.0] {
+        assert!((app.next_wake() - expected).abs() < 0.1, "{expected}：{}", app.next_wake());
+        next_tick(&mut app);
+    }
+    assert_eq!(app.activity().refused, 8);
+    finger(&mut app, 1, Phase::Down, Point::new(700, 1000));
+    assert!((app.next_wake() - 4.0).abs() < 0.1);
+}
+
+#[test]
+fn a_machine_without_standby_is_asked_only_once() {
+    let temporary = tempfile::tempdir().unwrap();
+    let mut app = dozing(temporary.path(), 4);
+    app.platform_mut().standby = Standby::Unsupported;
+    next_tick(&mut app);
+    finger(&mut app, 1, Phase::Down, Point::new(700, 1000));
+    next_tick(&mut app);
+    assert_eq!(app.platform().dozes.len(), 1);
+    assert_eq!(app.platform().suspended, 1, "照舊只等休眠");
+}
+
+#[test]
+fn it_does_not_doze_while_handwriting_or_holding_power() {
+    let temporary = tempfile::tempdir().unwrap();
+    let mut app = dozing(temporary.path(), 4);
+    app.context.handwriting = true;
+    assert!(app.next_wake() > 500.0, "手寫模式只等休眠：{}", app.next_wake());
+    app.context.handwriting = false;
+    let time = app.platform().elapsed;
+    app.input(Input::Button { button: Button::Power, pressed: true, time });
+    assert!(app.next_wake() > 500.0, "電源鍵按著：{}", app.next_wake());
 }

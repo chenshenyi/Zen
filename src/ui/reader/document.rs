@@ -63,6 +63,11 @@ pub trait Document: fmt::Debug {
     /// 畫面送出後的空檔：預先準備翻頁可能用到的東西；`targets` 是這頁跳轉標記要去的位置
     fn prepare(&mut self, _frame: Rect, _context: &Context, _targets: &[Position]) {}
 
+    /// 背景還在畫頁
+    fn busy(&mut self) -> bool {
+        false
+    }
+
     /// 頁面要不要佔滿整個螢幕（PDF 本身有留白，不再加邊界）
     fn full_bleed(&self) -> bool {
         false

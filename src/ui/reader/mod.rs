@@ -291,6 +291,10 @@ impl Screen for Reader {
         self.prepare_neighbour(context);
     }
 
+    fn busy(&mut self) -> bool {
+        self.document.busy() || self.queue_busy()
+    }
+
     fn draw(&mut self, canvas: &mut Canvas, context: &Context) {
         self.screen = canvas.rect();
         self.hits.clear();

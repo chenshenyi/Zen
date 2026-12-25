@@ -274,6 +274,11 @@ impl Document for PdfDocument {
         }
     }
 
+    fn busy(&mut self) -> bool {
+        self.harvest(None);
+        self.prefetcher.busy()
+    }
+
     fn full_bleed(&self) -> bool {
         true
     }
