@@ -1,5 +1,5 @@
 //! 書庫首頁：依設定篩選、排序的書單，分頁；上方有篩選、排序與主選單。排序與篩選都可以用自訂欄位。
-//! 主選單可以換成演出清單模式（`setlist`）：照場次、節與曲序，沒有篩選、排序。
+//! 主選單可以換成演出清單模式（`setlist`）：先列演出，點進去照節與曲序，沒有篩選、排序。
 
 pub mod filter;
 pub mod rows;
@@ -30,6 +30,8 @@ enum Target {
     Menu,
     Book(String),
     Piece(usize, usize),
+    Concert(usize),
+    Back,
     Previous,
     Next,
 }
@@ -38,14 +40,21 @@ enum Target {
 pub struct Home {
     page: usize,
     pages: usize,
-    /// 演出清單翻到第幾頁
+    /// 演出列表翻到第幾頁
     listed: usize,
+    /// 打開的那一場，與它翻到第幾頁
+    opened: Option<usize>,
+    inside: usize,
     hits: Hits<Target>,
 }
 
 impl Home {
     fn turn(&mut self, forward: bool, view: View) -> Vec<Command> {
-        let current = if view == View::Setlist { &mut self.listed } else { &mut self.page };
+        let current = match view {
+            View::Setlist if self.opened.is_some() => &mut self.inside,
+            View::Setlist => &mut self.listed,
+            View::Library => &mut self.page,
+        };
         let page = if forward { (*current + 1).min(self.pages.saturating_sub(1)) } else { current.saturating_sub(1) };
         if page == *current {
             return Vec::new();
@@ -95,6 +104,15 @@ impl Home {
             }
             Target::Book(id) => vec![Command::Act(Action::Open(id))],
             Target::Piece(section, index) => vec![Command::Act(Action::OpenPiece(section, index))],
+            Target::Concert(concert) => {
+                self.opened = Some(concert);
+                self.inside = 0;
+                vec![Command::Redraw(Refresh::Partial)]
+            }
+            Target::Back => {
+                self.opened = None;
+                vec![Command::Redraw(Refresh::Partial)]
+            }
             Target::Previous => self.turn(false, context.settings.view),
             Target::Next => self.turn(true, context.settings.view),
         }
@@ -129,30 +147,54 @@ fn empty_library(canvas: &mut Canvas, context: &Context, list: Rect) {
 #[expect(clippy::multiple_inherent_impl, reason = "兩種首頁各一段")]
 impl Home {
     fn draw_setlist(&mut self, canvas: &mut Canvas, context: &Context, bar: Rect, list: Rect, bottom: Rect) {
-        top_bar(canvas, context, bar, (None, "演出清單"), &[(Icon::Menu, Target::Menu)], &mut self.hits);
-        let pages = setlist::pages(context, list.height());
-        self.pages = pages.len().max(1);
-        self.listed = self.listed.min(self.pages - 1);
-        if let Some(lines) = pages.get(self.listed) {
-            for (row, concert, index) in setlist::draw(canvas, context, list, lines) {
-                self.hits.push(row, Target::Piece(concert, index));
-            }
-        } else {
-            let hint = list.split_top(quotient(list.height(), 3)).1.split_top(BAR_HEIGHT).0;
-            label(canvas, &context.font, "演出清單是空的", hint, (BODY_SIZE, BLACK, Align::Center));
-        }
         let concerts = &context.library.setlist.concerts;
-        let pieces: usize = concerts.iter().map(|concert| concert.pieces().count()).sum();
-        let info = format!("{} 場　{pieces} 首", concerts.len());
-        pager(
-            canvas,
-            context,
-            bottom,
-            (&info, self.listed, self.pages),
-            (Target::Previous, Target::Next),
-            &mut self.hits,
-        );
+        let menu = [(Icon::Menu, Target::Menu)];
+        if let Some((at, concert)) = self.opened.and_then(|at| Some((at, concerts.get(at)?))) {
+            top_bar(canvas, context, bar, (Some(Target::Back), &concert.name), &menu, &mut self.hits);
+            let pages = setlist::pages(context, concert, list.height());
+            self.pages = pages.len().max(1);
+            self.inside = self.inside.min(self.pages - 1);
+            if let Some(lines) = pages.get(self.inside) {
+                for (row, index) in setlist::draw(canvas, context, list, lines) {
+                    self.hits.push(row, Target::Piece(at, index));
+                }
+            } else {
+                empty_setlist(canvas, context, list, "這一場還沒有曲子");
+            }
+            let info = format!("{} 首", concert.pieces().count());
+            self.turner(canvas, context, bottom, (&info, self.inside));
+            return;
+        }
+        self.opened = None;
+        top_bar(canvas, context, bar, (None, "演出清單"), &menu, &mut self.hits);
+        let per_page = index(quotient(list.height(), ROW_HEIGHT)).max(1);
+        self.pages = quotient_usize(concerts.len() + per_page - 1, per_page).max(1);
+        self.listed = self.listed.min(self.pages - 1);
+        let mut remaining = list;
+        let first = self.listed * per_page;
+        let shown = concerts.len().saturating_sub(first).min(per_page);
+        for (position, (at, concert)) in concerts.iter().enumerate().skip(first).take(per_page).enumerate() {
+            let (row, after) = remaining.split_top(ROW_HEIGHT);
+            remaining = after;
+            setlist::concert_row(canvas, context, row, concert, position + 1 == shown);
+            self.hits.push(row, Target::Concert(at));
+        }
+        if concerts.is_empty() {
+            empty_setlist(canvas, context, list, "演出清單是空的");
+        }
+        let info = format!("{} 場", concerts.len());
+        self.turner(canvas, context, bottom, (&info, self.listed));
     }
+
+    fn turner(&mut self, canvas: &mut Canvas, context: &Context, bottom: Rect, (info, page): (&str, usize)) {
+        let targets = (Target::Previous, Target::Next);
+        pager(canvas, context, bottom, (info, page, self.pages), targets, &mut self.hits);
+    }
+}
+
+fn empty_setlist(canvas: &mut Canvas, context: &Context, list: Rect, text: &str) {
+    let hint = list.split_top(quotient(list.height(), 3)).1.split_top(BAR_HEIGHT).0;
+    label(canvas, &context.font, text, hint, (BODY_SIZE, BLACK, Align::Center));
 }
 
 impl Screen for Home {
@@ -164,6 +206,8 @@ impl Screen for Home {
             self.draw_setlist(canvas, context, bar, list, bottom);
             return;
         }
+        // 切回書庫後，下次進演出清單從列表開始
+        self.opened = None;
         top_bar(
             canvas,
             context,
