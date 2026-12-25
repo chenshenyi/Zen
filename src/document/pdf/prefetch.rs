@@ -45,7 +45,11 @@ impl Prefetcher {
             match self.results.try_recv() {
                 Ok(result) => self.receive(result, &mut done),
                 Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => return done,
+                // 執行緒沒了，排著的頁不會回來
+                Err(TryRecvError::Disconnected) => {
+                    self.waiting.clear();
+                    return done;
+                }
             }
         }
         let Some(wanted) = wanted.filter(|wanted| self.waiting.contains(wanted)) else { return done };
@@ -57,6 +61,12 @@ impl Prefetcher {
             self.receive(result, &mut done);
         }
         done
+    }
+
+    /// 還有排著、沒收到的頁
+    #[must_use]
+    pub const fn busy(&self) -> bool {
+        !self.waiting.is_empty()
     }
 
     fn receive(&mut self, (request, canvas): (Request, Option<Canvas>), done: &mut Vec<(Request, Canvas)>) {
@@ -119,7 +129,7 @@ mod tests {
         // 不存在的頁送回「畫不出來」，不會一直等
         prefetcher.request(vec![(9, size)]);
         assert!(prefetcher.collect(Some((9, size))).iter().all(|((page, _), _)| *page != 9));
-        assert_eq!(prefetcher.waiting, Vec::new());
+        assert!(!prefetcher.busy());
         // 沒排過的頁不等（呼叫的人自己畫）
         done.extend(prefetcher.collect(Some((0, size))).iter().map(|((page, _), _)| *page));
         assert!(!done.contains(&0), "{done:?}");

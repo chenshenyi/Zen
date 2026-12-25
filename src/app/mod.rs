@@ -13,7 +13,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 pub use context::Context;
-pub use platform::{Platform, Status, Woke};
+pub use platform::{Platform, Standby, Status, Woke};
 pub use screen::{Action, Command, Refresh, Screen};
 
 use crate::base::geometry::Rect;
@@ -21,6 +21,7 @@ use crate::input::gesture::{Gesture, Recognizer};
 use crate::input::{Button, Input, Phase, Seconds};
 use crate::render::graphics::Canvas;
 use power::activity::Activity;
+use power::standby::Dozing;
 
 /// App 結束的方式
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,6 +81,8 @@ pub struct App<P: Platform> {
     dimmed: bool,
     /// 從什麼時候開始睡、一直沒有使用者叫醒（沒人叫醒的醒來、醒著又睡回去都接著算）；到 `power-off-after` 就關機
     asleep_since: Option<Seconds>,
+    /// 下一次淺睡的時機
+    dozing: Dozing,
     /// 醒著時做了多少事（模擬器量耗電用）；上一段（休眠或離開前）
     activity: Activity,
     previous_activity: Activity,
@@ -117,6 +120,7 @@ impl<P: Platform> App<P> {
             last_input: Seconds::NEG_INFINITY,
             dimmed: false,
             asleep_since: None,
+            dozing: Dozing::default(),
             activity: Activity::default(),
             previous_activity: Activity::default(),
         };
@@ -181,6 +185,7 @@ impl<P: Platform> App<P> {
         }
         self.last_input = self.platform.now();
         self.asleep_since = None;
+        self.dozing.reset();
         self.activity.inputs += 1;
         self.brighten();
         match input {
@@ -282,7 +287,7 @@ impl<P: Platform> App<P> {
         self.redraw(Refresh::Partial);
     }
 
-    /// 沒有輸入時下一次要醒來的時間（秒）：該關前光或休眠的時候，或有還沒寫的改動時停手幾秒後，取最早的。
+    /// 沒有輸入時下一次要醒來的時間（秒）：該淺睡、關前光或休眠的時候，或有還沒寫的改動時停手幾秒後，取最早的。
     /// 時鐘與電量不主動重畫（畫面因為別的原因更新時才跟著換），中間沒有別的事要做，不用定時醒來
     #[must_use]
     pub fn next_wake(&self) -> f64 {
@@ -304,7 +309,7 @@ impl<P: Platform> App<P> {
         Duration::try_from_secs_f64(self.next_wake()).unwrap_or(Duration::MAX)
     }
 
-    /// 定時呼叫：先寫進還沒寫的改動；沒操作超過設定的時間就關前光、再久就休眠。不重畫（時鐘、電量等下一次更新）
+    /// 定時呼叫：先寫進還沒寫的改動；沒操作超過設定的時間就淺睡、關前光、再久就休眠。不重畫（時鐘、電量等下一次更新）
     pub fn tick(&mut self) {
         self.activity.ticks += 1;
         self.persist();

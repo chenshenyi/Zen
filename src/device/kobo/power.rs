@@ -97,8 +97,52 @@ pub fn enter_suspend() -> io::Result<()> {
 pub fn set_wake_alarm(seconds: Option<u64>) {
     write(WAKE_ALARM, "0");
     if let Some(seconds) = seconds {
-        write(WAKE_ALARM, &format!("+{}", seconds.max(1)));
+        write(WAKE_ALARM, &alarm_after(seconds));
     }
+}
+
+/// 同 `set_wake_alarm`，但回報有沒有設成：淺睡前鬧鐘沒設好就不能睡
+///
+/// # Errors
+/// 寫 `wakealarm` 失敗
+pub fn arm_wake_alarm(seconds: u64) -> io::Result<()> {
+    write(WAKE_ALARM, "0");
+    fs::write(WAKE_ALARM, alarm_after(seconds))
+}
+
+fn alarm_after(seconds: u64) -> String {
+    format!("+{}", seconds.max(1))
+}
+
+/// 核心有沒有淺睡
+#[must_use]
+pub fn standby_supported() -> bool {
+    fs::read_to_string(STATE).is_ok_and(|states| states.split_whitespace().any(|state| state == "standby"))
+}
+
+/// 接著電源（充電器或電腦）：`type` 是 `USB` 的電源 `online` 不是 0（跟 `zen.sh` 看的一樣），或電池在充電、已充滿
+#[must_use]
+pub fn plugged_in() -> bool {
+    let read = |path: PathBuf| fs::read_to_string(path).map(|text| text.trim().to_owned()).ok();
+    let charging = battery()
+        .and_then(|folder| read(folder.join("status")))
+        .is_some_and(|status| status == "Charging" || status == "Full");
+    charging
+        || fs::read_dir(POWER_SUPPLY).is_ok_and(|entries| {
+            entries.flatten().any(|entry| {
+                let folder = entry.path();
+                read(folder.join("type")).is_some_and(|kind| kind == "USB")
+                    && read(folder.join("online")).is_some_and(|online| online != "0")
+            })
+        })
+}
+
+/// 淺睡，醒來後才返回。不寫 `state-extended`：寫了觸控面板跟著睡、碰螢幕叫不醒
+///
+/// # Errors
+/// 核心拒絕（例如螢幕還在更新、有沒讀完的輸入）
+pub fn enter_standby() -> io::Result<()> {
+    fs::write(STATE, "standby")
 }
 
 /// 醒來之後：告訴驅動休眠結束、前光照原設定打開

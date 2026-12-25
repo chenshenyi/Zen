@@ -1,7 +1,8 @@
-//! 沒操作時分階段省電：先關前光（`light-off-after`），再休眠（`sleep-after`），睡太久沒人叫醒就關機（`power-off-after`）。
+//! 沒操作時分階段省電：停手幾秒淺睡（`standby`），先關前光（`light-off-after`），再休眠（`sleep-after`），睡太久沒人叫醒就關機（`power-off-after`）。
 //! 關前光只動燈，不改設定；一有輸入或醒來就照設定開回來。醒著時做了多少事在 `activity`（模擬器量耗電用）。
 
 pub mod activity;
+pub mod standby;
 
 use std::mem;
 
@@ -27,8 +28,13 @@ impl<P: Platform> App<P> {
         (minutes > 0).then(|| f64::from(minutes) * 60.0)
     }
 
-    /// 到下一個省電階段還有幾秒（沒有就是無限大）
+    /// 到下一件要醒著做的省電工作還有幾秒（沒有就是無限大）
     pub(super) fn idle_wait(&self, now: Seconds) -> Seconds {
+        self.stage_wait(now).min(self.standby_wait(now))
+    }
+
+    /// 到關前光或休眠還有幾秒（都不做就是無限大）
+    fn stage_wait(&self, now: Seconds) -> Seconds {
         let idle = now - self.last_input;
         [self.dim_after(), self.sleep_after()]
             .into_iter()
@@ -49,6 +55,7 @@ impl<P: Platform> App<P> {
             self.dimmed = true;
             self.platform.set_light(Light { on: false, ..self.context.settings.light });
         }
+        self.doze();
     }
 
     /// 醒著時做了多少事（從上一次休眠、離開或 `restart_activity` 起算）
