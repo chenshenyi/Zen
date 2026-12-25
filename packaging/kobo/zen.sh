@@ -213,10 +213,14 @@ share_usb() {
     [ "$loaded" = 0 ]
 }
 
+# Zen 執行時把 CPU governor 切到 powersave；記下原本的，Zen 一結束（包含當掉）就還原
+governor=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null)
+
 notice=""
 while :; do
     rm -f "$state/.reboot" "$state/.poweroff" "$state/.usb"
     HOME="$zen_home" ZEN_NOTICE="$notice" "$home/zen"
+    [ -n "$governor" ] && echo "$governor" >/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
     sync
     [ -e "$state/.usb" ] || break
     rm -f "$state/.usb"
